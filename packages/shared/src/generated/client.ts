@@ -29,7 +29,7 @@ export type AuthIdentityResponse = {
   "actor_type": string;
   "email": string;
   "permissions": Array<string>;
-  "preferred_locale"?: "cs" | "en" | "uk";
+  "preferred_locale"?: "cs" | "en" | "uk" | "ml";
   "role": string;
   "roles"?: Array<string>;
 };
@@ -40,7 +40,7 @@ export type AuthProfileRead = {
   "last_name": string;
   "note"?: string | null;
   "phone"?: string | null;
-  "preferred_locale"?: "cs" | "en" | "uk";
+  "preferred_locale"?: "cs" | "en" | "uk" | "ml";
   "roles"?: Array<string>;
 };
 export type AuthProfileUpdate = {
@@ -513,7 +513,7 @@ export type IssueUpdate = {
   "title"?: string | null;
 };
 export type LocaleUpdate = {
-  "locale": "cs" | "en" | "uk";
+  "locale": "cs" | "en" | "uk" | "ml";
 };
 export type LogoutResponse = {
   "ok"?: boolean;

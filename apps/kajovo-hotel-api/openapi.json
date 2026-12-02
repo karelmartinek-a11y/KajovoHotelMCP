@@ -159,7 +159,8 @@
             "enum": [
               "cs",
               "en",
-              "uk"
+              "uk",
+              "ml"
             ],
             "title": "Preferred Locale",
             "type": "string"
@@ -231,7 +232,8 @@
             "enum": [
               "cs",
               "en",
-              "uk"
+              "uk",
+              "ml"
             ],
             "title": "Preferred Locale",
             "type": "string"
@@ -3641,7 +3643,8 @@
             "enum": [
               "cs",
               "en",
-              "uk"
+              "uk",
+              "ml"
             ],
             "title": "Locale",
             "type": "string"

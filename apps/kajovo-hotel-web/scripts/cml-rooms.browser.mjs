@@ -49,8 +49,8 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
     await route.fulfill({json:{rooms:serverRooms}});return;
    }
    if(path==='api/request-status'){assert.equal(url.searchParams.get('request_id'),receipt.id);await route.fulfill({json:{state:'completed',status:200,body:receipt.body}});return;}
-   assert((/^(flags\/[A-Z]{2}|room-artwork\/[a-z-]+)\.svg$/.test(path))||(!path.includes('/')&&(!path||/\.(js|css|json)$/.test(path))),'Unexpected isolated URL '+path);
-   const file=path||'index.html';await route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.svg')?'image/svg+xml':'text/html'});
+   assert(path==='fonts/NotoSansMalayalam.ttf'||(/^(flags\/[A-Z]{2}|room-artwork\/[a-z-]+)\.svg$/.test(path))||(!path.includes('/')&&(!path||/\.(js|css|json)$/.test(path))),'Unexpected isolated URL '+path);
+   const file=path||'index.html';await route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.ttf')?'font/ttf':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':file.endsWith('.svg')?'image/svg+xml':'text/html'});
   });
   try{
    await page.goto(origin+prefix+'?view=rooms');await page.locator('#content[aria-busy=false]').waitFor();await expect(page.locator('.room-tile')).toHaveCount(8);

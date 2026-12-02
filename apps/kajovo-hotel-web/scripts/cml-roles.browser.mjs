@@ -32,9 +32,9 @@ async function fixture(browser,width,identity){
    await route.fulfill(permissions[role]?.includes('housekeeping:read')?{json:{rooms:[]}}:{status:403,json:{error:{message:'Přehled vyžaduje jinou pracovní roli'}}});return;
   }
   if(path==='api/v1/inventory'){await route.fulfill({json:[]});return;}
-  assert.ok(!path.includes('/')&&(!path||/\.(js|css|json)$/.test(path)),`Unexpected isolated route ${path}`);
+  assert.ok(path==='fonts/NotoSansMalayalam.ttf'||!path.includes('/')&&(!path||/\.(js|css|json)$/.test(path)),`Unexpected isolated route ${path}`);
   const file=path||'index.html';
-  await route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':'text/html'});
+  await route.fulfill({body:await readFile(new URL(file,root)),contentType:file.endsWith('.ttf')?'font/ttf':file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.json')?'application/json':'text/html'});
  });
  await page.goto(origin+prefix+'?view=rooms');await page.locator('#content[aria-busy=false]').waitFor();
  const navigate=async name=>{
