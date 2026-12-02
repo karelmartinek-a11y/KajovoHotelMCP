@@ -1,4 +1,24 @@
+import {translations} from './translations.js';
+const languageOrder = ["cs", "en", "uk", "ml"];
+const fragment = new URLSearchParams(location.hash.slice(1));
+const chosen = fragment.get('lang') ?? navigator.language.split('-')[0];
+const locale = languageOrder.includes(chosen) ? chosen : 'cs';
+const t = source => translations[source]?.[languageOrder.indexOf(locale)-1] ?? source;
+document.documentElement.lang = locale;
+document.title = t(document.title);
+document.querySelector('h1').textContent = document.title;
+const select = document.createElement('select');
+select.setAttribute('aria-label', t('Jazyk'));
+const names = {cs:'Čeština',en:'English',sk:'Slovenčina',de:'Deutsch',hi:'हिन्दी',uk:'Українська',ml:'മലയാളം'};
+for (const code of languageOrder) select.add(new Option(names[code],code,false,code===locale));
+select.addEventListener('change', () => {
+  fragment.set('lang',select.value);
+  history.replaceState(null,'','#'+fragment);
+  location.reload();
+});
+document.querySelector('h1').after(select);
 const button = document.getElementById("connect");
+button.textContent = t("Povolit připojení");
 const status = document.getElementById("status");
 const scope = document.getElementById("requested-scope");
 const ticket = new URLSearchParams(location.hash.slice(1)).get("ticket");
@@ -9,23 +29,23 @@ async function consent(action) {
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({ticket, action}),
   });
-  if (!response.ok) throw new Error("Připojení vypršelo nebo se ho nepodařilo povolit.");
+  if (!response.ok) throw new Error(t("Připojení vypršelo nebo se ho nepodařilo povolit."));
   return response.json();
 }
 
 async function showScope() {
   try {
-    if (!ticket) throw new Error("Chybí žádost o připojení.");
+    if (!ticket) throw new Error(t("Chybí žádost o připojení."));
     const {scopes} = await consent("inspect");
     const labels = {
-      "breakfast:read": "čtení snídaní", "breakfast:write": "změny snídaní",
-      "lost_found:read": "čtení ztrát a nálezů", "lost_found:write": "změny ztrát a nálezů",
-      "issues:read": "čtení závad", "issues:write": "změny závad",
-      "housekeeping:read": "čtení pokojů a úklidu", "housekeeping:write": "změny úklidu a přípravy pokojů",
-      "inventory_snidane:read": "čtení Skladu Snídaně", "inventory_drogerie:read": "čtení Skladu Drogerie",
-      "inventory_snidane:write": "změny ve Skladu Snídaně", "inventory_drogerie:write": "změny ve Skladu Drogerie",
+      "breakfast:read": t("čtení snídaní"), "breakfast:write": t("změny snídaní"),
+      "lost_found:read": t("čtení ztrát a nálezů"), "lost_found:write": t("změny ztrát a nálezů"),
+      "issues:read": t("čtení závad"), "issues:write": t("změny závad"),
+      "housekeeping:read": t("čtení pokojů a úklidu"), "housekeeping:write": t("změny úklidu a přípravy pokojů"),
+      "inventory_snidane:read": t("čtení Skladu Snídaně"), "inventory_drogerie:read": t("čtení Skladu Drogerie"),
+      "inventory_snidane:write": t("změny ve Skladu Snídaně"), "inventory_drogerie:write": t("změny ve Skladu Drogerie"),
     };
-    scope.textContent = `ChatGPT žádá o ${scopes.map(value => labels[value]).join(", ")}.`;
+    scope.textContent = t("ChatGPT žádá o: ") + scopes.map(value => labels[value]).join(", ") + ".";
     button.disabled = false;
   } catch (error) {
     status.textContent = error.message;
@@ -37,10 +57,10 @@ button.addEventListener("click", async () => {
   try {
     const {redirect} = await consent("approve");
     const callback = new URL(redirect);
-    if (callback.origin !== "https://chatgpt.com") throw new Error("Návratová adresa není platná.");
+    if (callback.origin !== "https://chatgpt.com") throw new Error(t("Návratová adresa není platná."));
     const link = document.createElement("a");
     link.href = callback.href;
-    link.textContent = "Dokončit připojení v ChatGPT";
+    link.textContent = t("Dokončit připojení v ChatGPT");
     status.replaceChildren(link);
   } catch (error) {
     status.textContent = error.message;

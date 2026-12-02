@@ -191,9 +191,9 @@ z prvních proměnných. Místní Chrome/WebKit pokrývá 320/390/640 px.
 
 ## Překlady při zachování pozdějších úprav (2. 11. 2026)
 
-Členské nové UI nabízí cs/en/uk; hlavní administrace zachovává cs. Textové
+Členské UI i administrace nabízí cs/en/uk/ml. Správce volí jazyk v navigaci. Textové
 katalogy nemění stavové kódy, role, jména hostů ani obchodní hodnoty. Volba
-jazyka využívá původní vlastní profil a PATCH /api/auth/locale, následovaný
+jazyka člena využívá původní vlastní profil a PATCH /api/auth/locale, následovaný
 čtecím ověřením identity; nejistý zápis se automaticky neopakuje. Katalog
 navigace deklaruje pouze překlady názvů, nikoli nové trasy nebo oprávnění.
 Původní paleta, výška 122 px a geometrie pokojových dlaždic i snídaňových

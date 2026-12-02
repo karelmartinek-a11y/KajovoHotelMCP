@@ -360,7 +360,7 @@ def preferred_locale_for_session(request: Request, db: Session) -> str:
     if session["actor_type"] != "portal" or not session.get("portal_user_id"):
         return "cs"
     user = db.get(PortalUser, int(session["portal_user_id"]))
-    return user.preferred_locale if user and user.preferred_locale in {"cs", "en", "uk"} else "cs"
+    return user.preferred_locale if user and user.preferred_locale in {"cs", "en", "uk", "ml"} else "cs"
 
 
 def cookie_secure() -> bool:

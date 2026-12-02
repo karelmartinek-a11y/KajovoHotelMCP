@@ -252,3 +252,9 @@ h1{margin:7px 0 5px}button,a,input,select,textarea{scroll-margin-top:100px;scrol
 .hotel-oauth-consent [role=status]:empty {
   display: none;
 }
+
+@font-face{font-family:"Noto Sans Malayalam";src:url('./fonts/NotoSansMalayalam.ttf') format('truetype');font-weight:100 900;font-display:swap}
+html[lang=ml],html[lang=ml] .print-paper{font-family:Montserrat,"Noto Sans Malayalam",sans-serif;line-height:1.55}
+html[lang=ml] :is(button,.button,label,h1,h2,h3,th){overflow-wrap:anywhere}
+.native-language select{font-family:Montserrat,"Noto Sans Malayalam",sans-serif}
+html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}

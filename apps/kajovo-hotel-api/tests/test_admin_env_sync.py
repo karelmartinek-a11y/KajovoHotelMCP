@@ -3,6 +3,7 @@ import os
 import socket
 import sqlite3
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -63,7 +64,7 @@ def test_startup_syncs_admin_profile_from_env(tmp_path: Path) -> None:
     }
     proc = subprocess.Popen(
         [
-            "uvicorn",
+            sys.executable, "-m", "uvicorn",
             "app.main:app",
             "--host",
             "127.0.0.1",

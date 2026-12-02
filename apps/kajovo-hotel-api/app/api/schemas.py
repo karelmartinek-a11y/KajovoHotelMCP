@@ -882,7 +882,7 @@ class AuthProfileRead(BaseModel):
     note: str | None = None
     roles: list[str] = Field(default_factory=list)
     actor_type: str
-    preferred_locale: Literal['cs', 'en', 'uk'] = 'cs'
+    preferred_locale: Literal['cs', 'en', 'uk', 'ml'] = 'cs'
 
 
 class AuthProfileUpdate(BaseModel):
@@ -917,11 +917,11 @@ class AuthIdentityResponse(BaseModel):
     active_role: str | None = None
     permissions: list[str]
     actor_type: str
-    preferred_locale: Literal['cs', 'en', 'uk'] = 'cs'
+    preferred_locale: Literal['cs', 'en', 'uk', 'ml'] = 'cs'
 
 
 class LocaleUpdate(BaseModel):
-    locale: Literal['cs', 'en', 'uk']
+    locale: Literal['cs', 'en', 'uk', 'ml']
 
 
 class DeviceRegisterRequest(BaseModel):

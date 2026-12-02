@@ -107,7 +107,7 @@ export async function breakfastList(ctx){
   const tile=el('article',{class:'breakfast-serving-tile'+(order.status==='served'?' served':''),'data-room-number':order.room_number},
    el('div',{class:'breakfast-tile-header'},el('strong',{class:'breakfast-tile-room'},order.room_number),companies.length?el('span',{class:'breakfast-tile-company'},t('Firma: ')+companies.join(', ')):el('span'),active),
    el('div',{class:'breakfast-tile-body'},el('strong',{class:'breakfast-tile-guest'},order.guest_names||order.guest_name||t('Pokoj ')+order.room_number),el('span',{},order.country_code?country(order.country_code):'—'),nights.length?el('span',{class:'breakfast-tile-nights'},nights.join(' · ')):null,
-    el('span',{class:'breakfast-tile-count'},t('Snídaní: ')+order.guest_count+t(' · Dospělí: ')+counts[0]+' · 0–2 roky: '+counts[1]+' · 3–17 let: '+counts[2]+(counts[3]?t(' · Věk neuveden: ')+counts[3]:'')),order.note?el('span',{class:'breakfast-tile-note',title:order.note},order.note):null,el('div',{class:'breakfast-tile-action'},actions)));
+    el('span',{class:'breakfast-tile-count'},t('Snídaní: ')+order.guest_count+t(' · Dospělí: ')+counts[0]+t(' · 0–2 roky: ')+counts[1]+t(' · 3–17 let: ')+counts[2]+(counts[3]?t(' · Věk neuveden: ')+counts[3]:'')),order.note?el('span',{class:'breakfast-tile-note',title:order.note},order.note):null,el('div',{class:'breakfast-tile-action'},actions)));
   if(manager(ctx))tile.append(el('details',{},el('summary',{},t('Diety pobytu')),dietControls(ctx,order)));
   if(order.guest_count>0)tiles.append(tile);
   // Separate controls retain the original table on larger screens.
@@ -145,7 +145,7 @@ export async function breakfastDetail(ctx){
 
 function breakfastDelete(ctx,row){
  modal(t('Smazat snídaňový záznam'),close=>{
-  const content=el('div',{},notice(readableDate(row.service_date)+' · pokoj '+row.room_number+' · '+row.guest_name+t('. Smazání nelze automaticky vrátit.'),'warning'));
+  const content=el('div',{},notice(readableDate(row.service_date)+' · '+t('Pokoj ')+row.room_number+' · '+row.guest_name+t('. Smazání nelze automaticky vrátit.'),'warning'));
   content.append(button([icon('trash'),t('Smazat tento snídaňový záznam')],()=>saveMutation(content,{path:'api/v1/breakfast/'+row.id,method:'DELETE',verify:async(_,{read})=>{try{await read('api/v1/breakfast/'+row.id);}catch(error){if(error.status===404)return;throw error;}throw Error(t('Záznam stále existuje.'));},done:async()=>{close();if(ctx.state.view==='breakfast-detail'&&ctx.state.breakfastId===row.id)await move(ctx,'list');}}),'danger'));return content;
  },{id:'hotel.breakfast.delete'});
 }

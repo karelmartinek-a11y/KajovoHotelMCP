@@ -29,4 +29,4 @@ def resolve_identity(db, claims, selected_role):
     permissions = explicit_permissions if user else native_warehouse_permissions(ROLE_PERMISSIONS.get(role, set()))
     if user:
         session['cml_permissions'] = sorted(permissions)
-    return {'state': {'_kajovo_auth_session': session}, 'public': {'admin': admin, 'cml_modules': bool(user), 'name': name, 'roles': roles, 'active_role': role, 'permissions': sorted(permissions), 'available_permissions': sorted(permissions), 'role_permissions': {item: sorted(permissions) for item in roles}, 'preferred_locale': user.preferred_locale if user and not admin else 'cs', 'languages': ['cs'] if admin else ['cs', 'en', 'uk']}}
+    return {'state': {'_kajovo_auth_session': session}, 'public': {'admin': admin, 'cml_modules': bool(user), 'name': name, 'roles': roles, 'active_role': role, 'permissions': sorted(permissions), 'available_permissions': sorted(permissions), 'role_permissions': {item: sorted(permissions) for item in roles}, 'preferred_locale': user.preferred_locale if user and not admin else 'cs', 'languages': ['cs', 'en', 'uk', 'ml']}}

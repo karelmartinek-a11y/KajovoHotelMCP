@@ -42,7 +42,7 @@ function stamp(stay,kind,date) {
   el('span',{class:'room-note'},stay.housekeeping_note?.trim()?el('img',{src:'/assets/icons/note.svg',title:t('Poznámka pro pokojskou'),alt:t('Poznámka pro pokojskou'),width:13,height:13}):null));
  return el('span',{class:'room-stamp reservation-'+stay.reservation_state,'data-reservation-id':stay.reservation_id,'data-stay-kind':kind},
   el('span',{class:'room-identity'},el('b',{class:'room-guest',title:(stay.guests??[]).map(g=>g.name?.trim()).filter(Boolean).join(', ')||name},name),country(stay)),people,
-  el('span',{class:'room-event',title:label+(kind==='stay'?'':' '+(time??'?'))+' · Noc pobytu: '+nights},el('b',{class:'room-time'},kind==='stay'?'':(kind==='departure'?'←':'→')+(time??'?')),el('b',{class:'room-nights',style:'--digits:'+nights.length},nights)),requests);
+  el('span',{class:'room-event',title:label+(kind==='stay'?'':' '+(time??'?'))+' · '+t('Noc pobytu: ')+nights},el('b',{class:'room-time'},kind==='stay'?'':(kind==='departure'?'←':'→')+(time??'?')),el('b',{class:'room-nights',style:'--digits:'+nights.length},nights)),requests);
 }
 export function roomTile(room,date,onSelect,statusLabel) {
  const continuing=!(room.departures??[]).length&&!(room.arrivals??[]).length&&(room.stays??[]).length>0;

@@ -77,13 +77,13 @@ try{
   console.log('PASS single warehouse navigation, initial view and direct link denial');
  }
 
- if(!process.env.HOTEL_LOCALE_PREFERENCE_ONLY)for(role of ['admin','member'])for(const lang of (role==='admin'?['cs']:['cs','en','uk']))for(const width of [1440,768,390])for(const view of ['rooms','breakfast']){
+ if(!process.env.HOTEL_LOCALE_PREFERENCE_ONLY)for(role of ['admin','member'])for(const lang of ['cs','en','uk','ml'])for(const width of [1440,768,390])for(const view of ['rooms','breakfast']){
   await page.setViewportSize({width,height:width===768?1024:width===390?844:900});
   await page.goto(origin+prefix+'?view='+view+'&lang='+lang);
   await page.locator('#content[aria-busy=false]').waitFor();await page.evaluate(()=>globalThis.document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('lang'),lang);
   assert.equal(await page.locator('select[name=locale]').inputValue(),lang);
-  assert.equal(await page.locator('select[name=locale] option').count(),role==='admin'?1:3);
+  assert.equal(await page.locator('select[name=locale] option').count(),4);
   assert(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth),'No page overflow');
   assert.equal(await page.locator('[role=alert]').count(),0);
   await page.screenshot({path:out+'/'+role+'-'+lang+'-'+view+'-'+width+'.png',fullPage:true});
@@ -91,11 +91,11 @@ try{
   console.log('PASS Hotel language',role,lang,view,width,'original geometry and data');
  }
  // Review all declared main views without invoking their mutations.
- for(role of ['admin','member'])for(const lang of (role==='admin'?['cs']:['en','uk'])){
+ for(role of ['admin','member'])for(const lang of ['cs','en','uk','ml']){
   await page.goto(origin+prefix+'?view=rooms&lang='+lang);await page.locator('#content[aria-busy=false]').waitFor();
   const manifest=await page.evaluate(async()=>await(await fetch('/sections/hotel/ui-manifest.json')).json());
-  for(const view of manifest.views.filter(v=>v.navigation!==false))for(const width of [1440,390]){
-   await page.setViewportSize({width,height:width===390?844:900});
+  for(const view of manifest.views.filter(v=>v.navigation!==false))for(const width of [1440,768,390]){
+   await page.setViewportSize({width,height:width===768?1024:width===390?844:900});
    const target=new URL(view.path,origin);target.searchParams.set('lang',lang);
    await page.goto(target.href);await page.locator('#content[aria-busy=false]').waitFor();await page.evaluate(()=>globalThis.document.fonts.ready);
    assert.equal(await page.locator('html').getAttribute('lang'),lang);
@@ -104,9 +104,37 @@ try{
    console.log('PASS declared view',view.id,lang,width);
   }
  }
+ // Follow the list controls so detail and edit views retain their real selected record.
+ role='admin';
+ const settle=async()=>{await page.locator('#content[aria-busy=false]').waitFor();await page.evaluate(()=>document.fonts.ready);};
+ async function capture(name){
+  await settle();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No page overflow: '+name);
+  await page.screenshot({path:out+'/admin-ml-'+name+'-'+page.viewportSize().width+'.png',fullPage:true});
+ }
+ for(const width of [1440,768,390]){
+  await page.setViewportSize({width,height:width===390?844:width===768?1024:900});
+  for(const key of ['issues','lostfound','inventory','inventory-drogerie','breakfast']){
+   await page.goto(origin+prefix+'?view='+key+'&lang=ml');await settle();
+   // Breakfast opens its detail from the table. The narrow serving tile has its own actions.
+   if(key==='breakfast'&&width===390)await page.setViewportSize({width:768,height:1024});
+   await (key==='breakfast'?page.locator('.breakfast-room-link:visible'):page.locator('tbody tr button')).first().click();
+   if(key==='breakfast'&&width===390)await page.setViewportSize({width,height:844});
+   await capture(key+'-detail');
+   const editText=await page.evaluate(async()=>(await import('/sections/hotel/i18n.js')).t('Upravit'));
+   const edit=page.getByRole('button',{name:editText,exact:true});
+   if(await edit.count()){await edit.first().click();await capture(key+'-edit');}
+   await page.goto(origin+prefix+'?view='+key+'-new&lang=ml');await capture(key+'-new');
+  }
+  for(const key of ['inventory','inventory-drogerie'])for(const sub of ['cards','card-new','movements']){
+   await page.goto(origin+prefix+'?view='+key+'-'+sub+'&lang=ml');await capture(key+'-'+sub);
+  }
+  await page.goto(origin+prefix+'?view=rooms&lang=ml');await settle();
+  await page.locator('.room-tile').first().click();await page.locator('dialog[open]').waitFor();await capture('room-detail');
+ }
  // A preference is saved by the original profile route, then confirmed by a fresh identity read.
- console.log('PREFERENCE start');role='member';await page.goto(origin+prefix+'?view=rooms&lang=cs');await page.locator('#content[aria-busy=false]').waitFor();console.log('PREFERENCE select');await page.locator('select[name=locale]').selectOption('uk');await page.waitForURL(/lang=uk/);await page.locator('#content[aria-busy=false]').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'uk');
- await page.goto(origin+prefix+'?view=rooms');await page.waitForURL(/lang=uk/);assert.equal(await page.locator('select[name=locale]').inputValue(),'uk');
+ console.log('PREFERENCE start');role='member';await page.goto(origin+prefix+'?view=rooms&lang=cs');await page.locator('#content[aria-busy=false]').waitFor();console.log('PREFERENCE select');await page.locator('select[name=locale]').selectOption('ml');await page.waitForURL(/lang=ml/);await page.locator('#content[aria-busy=false]').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'ml');
+ await page.goto(origin+prefix+'?view=rooms');await page.waitForURL(/lang=ml/);assert.equal(await page.locator('select[name=locale]').inputValue(),'ml');
  assert.deepEqual(failedRequests,[],'Every signed qualification request must succeed');
  console.log('PREFERENCE passed');closing=true;await page.goto('about:blank');console.log('CLEANUP blank');await context.close();console.log('CLEANUP context');console.log('PASS persisted own language and reload without business writes');
 }finally{if(err.includes('ERROR:'))console.error(err);if(browser)await browser.close();if(process.env.HOTEL_CML_TEST_IMAGE)spawnSync('docker',['stop',container],{stdio:'ignore'});child.kill('SIGTERM');await rm(keyDir,{recursive:true,force:true});}

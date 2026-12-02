@@ -17,7 +17,7 @@ PAGE = """<!doctype html>
 <p id="requested-scope"></p>
 <button type="button" class="primary" id="connect" disabled>Povolit připojení</button>
 <p id="status" role="status"></p>
-<script src="/sections/hotel/mcp-consent.js" defer></script></main></body></html>"""
+<script src="/sections/hotel/mcp-consent.js" type="module"></script></main></body></html>"""
 HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 
 
