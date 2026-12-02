@@ -45,7 +45,7 @@ hotelová data a offline diagnostické archivy zůstávají zachované.
 
 ## Rozsah a zdroj pravdy
 
-- Pracuj výhradně v aktuálním repozitáři `karelmartinek-a11y/kajovo-hotel-monorepo` a před každou změnou ověř branch, remote, `git status`, poslední commity a stav vůči vzdálenému repozitáři.
+- Pracuj výhradně v aktuálním repozitáři `karelmartinek-a11y/KajovoHotelMCP` a před každou změnou ověř branch, remote, `git status`, poslední commity a stav vůči vzdálenému repozitáři.
 - Nejvyšším zdrojem pravdy je aktivní produkční zdrojový kód a skutečné runtime zapojení. Dokumentace, komentáře, audity, poznámky, prompty, SSOT a testy jsou odvozené artefakty; při rozporu se opravují podle ověřeného kódu a runtime.
 - Aktivní části repozitáře zahrnují zejména `apps/kajovo-hotel-web`, `apps/kajovo-hotel-admin`, `apps/kajovo-hotel-api`, `packages/shared`, `packages/ui`, `apps/kajovo-hotel`, nativní projekt `android`, `brand`, `scripts`, `infra`, `.github` a aktuální dokumentaci v `docs`.
 - Veřejný portál běží na `https://hotel.hcasc.cz`, administrační část na `https://hotel.hcasc.cz/admin` a API pod produkční doménou. Cílový server, nasazený commit a deploy mechanismus vždy znovu ověř podle DNS, aktivní GitHub Actions konfigurace, serverového runtime a deploy artefaktů.
@@ -317,3 +317,5 @@ původní automatizační pravidlo. Tato výjimka nevypíná testy.
   `hotel.inventory.snidane` a `hotel.inventory.drogerie` při navigaci,
   čtení, zápisu, exportu i čtení účtenek. Starý podepsaný grant
   `hotel.inventory` zachovává obě oprávnění při koordinovaném nasazení.
+
+GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/karelmartinek-a11y/KajovoHotelMCP).

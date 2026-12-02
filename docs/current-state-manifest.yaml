@@ -1,5 +1,5 @@
 repository:
-  id: karelmartinek-a11y/kajovo-hotel-monorepo
+  id: karelmartinek-a11y/KajovoHotelMCP
   package_manager: pnpm@10.34.4
   workspaces:
     - apps/*

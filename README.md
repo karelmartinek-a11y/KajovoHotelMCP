@@ -59,3 +59,5 @@ a ověřování brání zavření; nejistý zápis má jen čtecí obnovu. Viz
 Nový nález i každá jeho fotografie se automaticky předávají na nakonfigurovaný WhatsApp. Text obsahuje přímý odkaz na konkrétní nález v CML, který funguje i po přihlášení a obnovení stránky; provoz a stavové hranice popisuje [runbook oznámení nálezů](docs/LOST_FOUND_WHATSAPP.md).
 
 [KájovoHotel MCP a jeho nástroje](docs/CML_HOTEL_MCP.md).
+
+GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/karelmartinek-a11y/KajovoHotelMCP).
