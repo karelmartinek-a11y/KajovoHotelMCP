@@ -23,9 +23,9 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
     if (path === 'api/v1/lost-found') return route.fulfill({json: [item]});
     if (path === 'api/v1/lost-found/12') return route.fulfill({json: item});
     if (path === 'api/v1/lost-found/12/photos') return route.fulfill({json: []});
-    assert(!path.includes('/'), 'Unexpected test request: ' + path);
+    assert(path==='fonts/NotoSansMalayalam.ttf'||!path.includes('/'), 'Unexpected test request: ' + path);
     const file = path || 'index.html';
-    return route.fulfill({body: await readFile(new URL(file, root)), contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'text/html'});
+    return route.fulfill({body: await readFile(new URL(file, root)), contentType: file.endsWith('.ttf') ? 'font/ttf' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.json') ? 'application/json' : 'text/html'});
    });
    try {
     await page.goto(origin + prefix + '?view=lostfound&lang=' + lang);

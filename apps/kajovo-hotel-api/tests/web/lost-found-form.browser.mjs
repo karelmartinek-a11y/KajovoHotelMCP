@@ -51,8 +51,8 @@ for (const [name, engine] of [['chromium', chromium], ['webkit', webkit]]) {
      const ctx={heading:view,go:target=>document.body.dataset.finished=target,state:{generation:1,view:'lostfound-${mode}',recordIds:new Map([['lostfound',12]]),identity:{admin:${role === 'admin'},active_role:${JSON.stringify(role)},permissions,available_permissions:permissions,role_permissions:{[${JSON.stringify(role)}]:permissions}}}};
      await recordEditor(ctx,'lostfound',${JSON.stringify(mode)});document.body.dataset.ready='true';
      </script></html>`});
-    assert(!path.includes('/'), 'Unexpected asset ' + path);
-    return route.fulfill({body: await readFile(new URL(path, root)), contentType: path.endsWith('.js') ? 'text/javascript' : 'text/css'});
+    assert(path==='fonts/NotoSansMalayalam.ttf'||!path.includes('/'), 'Unexpected asset ' + path);
+    return route.fulfill({body: await readFile(new URL(path, root)), contentType: path.endsWith('.ttf') ? 'font/ttf' : path.endsWith('.js') ? 'text/javascript' : 'text/css'});
    });
    try {
     await page.goto(origin + prefix + 'test.html?lang=' + lang);
