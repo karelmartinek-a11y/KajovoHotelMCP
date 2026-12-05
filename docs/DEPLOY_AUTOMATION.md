@@ -1,5 +1,10 @@
 # Automatické ověření API/admin deploye
 
+Aktuální pravidlo je v [AGENTS.md](../AGENTS.md). Testy a přejímka
+artefaktu probíhají na developerském PC. GitHub workflow testů a navázaného
+automatického produkčního nasazení jsou vypnuté. Popis níže slouží jako
+reference validačních příkazů a provozních ochran.
+
 GitHub workflow nasazuje pouze úspěšný push CI pro stále aktuální `main` SHA.
 API/admin větev `infra/ops/deploy-production.sh` před buildem uloží neměnné
 `sha256:` ID právě běžícího API image a použije stejný image pro oba snapshoty.

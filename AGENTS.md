@@ -1,3 +1,20 @@
+## Testování na developerském PC
+
+Všechny testy, linty, statické kontroly a kvalifikaci vydání spouštěj výhradně
+na developerském PC. Potřebuješ-li jiné prostředí, použij izolovanou
+virtuální stanici, kontejner nebo emulátor běžící na tomto PC. Testy
+nespouštěj přes GitHub Actions, vzdálené CI ani na produkčním serveru.
+
+Použij stávající projektové testovací příkazy a dolož skutečné výsledky
+pro přesný zdroj a artefakt vydání. Po případném nasazení ověř běžící verzi
+a dostupnost z developerského PC v rozsahu provozního postupu.
+
+Konfigurace `.github/workflows/ci-gates.yml`, `.github/workflows/deploy-production.yml` slouží jako zdroj pro lokální kontrolu
+kontraktu a výběr testovacích příkazů. Odpovídající workflow jsou vypnuté
+v nastavení GitHub Actions.
+
+Původní konfigurace může pomoct dohledat stejné příkazy pro místní přejímku. [android-ci.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/android-ci.yml), [android-production-acceptance.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/android-production-acceptance.yml), [ci-gates.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/ci-gates.yml), [deploy-production.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/deploy-production.yml), [live-admin-settings-check.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/live-admin-settings-check.yml), [live-production-e2e.yml](https://github.com/karelmartinek-a11y/KajovoHotelMCP/blob/4f64c0c3aa6185d83f1950db71ce400baf815665/.github/workflows/live-production-e2e.yml).
+
 ## Přístup MCP k hotelovým modulům
 
 Hotel MCP používá stávající připnuté SDK. Přímý `/mcp` přijímá samostatné
@@ -48,7 +65,7 @@ hotelová data a offline diagnostické archivy zůstávají zachované.
 - Pracuj výhradně v aktuálním repozitáři `karelmartinek-a11y/KajovoHotelMCP` a před každou změnou ověř branch, remote, `git status`, poslední commity a stav vůči vzdálenému repozitáři.
 - Nejvyšším zdrojem pravdy je aktivní produkční zdrojový kód a skutečné runtime zapojení. Dokumentace, komentáře, audity, poznámky, prompty, SSOT a testy jsou odvozené artefakty; při rozporu se opravují podle ověřeného kódu a runtime.
 - Aktivní části repozitáře zahrnují zejména `apps/kajovo-hotel-web`, `apps/kajovo-hotel-admin`, `apps/kajovo-hotel-api`, `packages/shared`, `packages/ui`, `apps/kajovo-hotel`, nativní projekt `android`, `brand`, `scripts`, `infra`, `.github` a aktuální dokumentaci v `docs`.
-- Veřejný portál běží na `https://hotel.hcasc.cz`, administrační část na `https://hotel.hcasc.cz/admin` a API pod produkční doménou. Cílový server, nasazený commit a deploy mechanismus vždy znovu ověř podle DNS, aktivní GitHub Actions konfigurace, serverového runtime a deploy artefaktů.
+- Veřejný portál běží na `https://hotel.hcasc.cz`, administrační část na `https://hotel.hcasc.cz/admin` a API pod produkční doménou. Cílový server, nasazený commit a deploy mechanismus vždy znovu ověř podle DNS, serverového runtime a deploy artefaktů.
 - Pokojský modul `/pokojska` a `/admin/pokojska` čte a mění stavy pokojů výhradně serverovým proxy kontraktem `/api/v1/housekeeping/rooms`. Web používá `include_options=true`; opce nikdy nezapočítává do aktuální obsazenosti. Better Hotel tokeny nikdy nesmí přejít do frontendového runtime. Webové ikony psa/postýlky jsou pouze projekcí aktivních natížených položek účtu konkrétní rezervace a pokoje bez ohledu na vyúčtování či platbu. Počet psů je součet množství i za různé noci; postýlka je jediná ikona. Ruční přidávání/odebírání ikon a původní verzované endpointy zůstávají pro nativní Android. Webový detail potvrzuje připravení automatického psa/postýlky přes POST requirements/{kind}/confirm po ověření skutečného natížení, množství, pokoje a dne. Potvrzení s očekávanou verzí se ukládá do reservation_amenities; bez aktivního natížení nevytvoří webový požadavek. Nepotvrzená ikona je červená, potvrzená zelená i po obnově. Neověřený zápis se neopakuje před obnovou.
 - Android je samostatný plně nativní Kotlin/Jetpack Compose projekt v `android/` bez admin scope. Mobilní zaměstnanecký shell odpovídá webu: pevné 64dp záhlaví se značkou, volbou jazyka a odhlášením, pevné 72dp vodorovně posuvné zápatí s obrazovými moduly podle přístupu a s Profilem. Přepnutí modulu může interně vybrat potřebnou přiřazenou roli; samostatná obrazovka výběru role se nezobrazuje. Build, testy a release workflow zůstávají oddělené a nesmí blokovat produkční změny webu, adminu nebo API; při změně sdíleného API kontraktu se však významově ověří všichni skuteční Android spotřebitelé.
 - Android UI se ověřuje také instrumentovanými testy kontrastu a přihlášení na emulátoru. Izolovaný debug balíček používá příponu `.debug`; HTTP je povolené pouze v debug manifestu. Povinná verze uložená z API zablokuje všechny nativní zaměstnanecké obrazovky i při nedostupném manifestu; aktivní povinný manifest odmítá starší OkHttp klienty kódem 426 a ponechá dostupnou kontrolu vydání. Podpisový workflow může připravit kandidátní verzi, veřejný release manifest se však mění až současně s ověřeným podepsaným APK.
@@ -75,12 +92,12 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 
 1. produkční zdrojový kód;
 2. jednotkové, integrační, komponentové, smoke, E2E, vizuální a další relevantní testy;
-3. GitHub Actions, required checks, validační skripty a release/deploy gates;
+3. lokální validační skripty a pravidla přejímky vydání;
 4. README, current-state dokumentace, SSOT, manifesty, schémata, diagramy a runbooky;
 5. komentáře, docstringy, TODO, FIXME a vývojářské nebo provozní poznámky;
 6. kořenový i případný lokální `AGENTS.md` a jiné aktivní instrukční soubory;
 7. fixtures, snapshoty, testovací data, příklady, selektory, překlady a uživatelské texty;
-8. build, generátory, OpenAPI, generovaný klient, CI/CD, deploy konfigurace a produkční validační scénáře.
+8. build, generátory, OpenAPI, generovaný klient, lokální testy, deploy konfigurace a produkční validační scénáře.
 
 - Přidané chování explicitně doplň do všech relevantních testů a aktuálních popisných artefaktů.
 - Odstraněné chování explicitně odstraň z kódu, testů, GitHub kontrol, dokumentace, komentářů, poznámek, příkladů, fixtures, snapshotů, selektorů, manifestů a instrukcí.
@@ -94,34 +111,34 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 
 - Monorepo používá `pnpm` a workspaces `apps/*` a `packages/*`; aktuální verzi package manageru ověř v kořenovém `package.json`.
 - Web a admin jsou React/Vite/TypeScript aplikace. API je FastAPI/Python 3.11. Sdílený API klient se generuje z OpenAPI kontraktu do `packages/shared`.
-- API runtime závislosti synchronizuj také s explicitním seznamem v `apps/kajovo-hotel-api/Dockerfile`. API i Dagmar manifest používají pro kanonický OpenAPI stejný FastAPI 0.115.14 jako produkční image. CI job `api-runtime-image` musí ověřit import aplikace ve skutečně sestaveném produkčním image před nasazením.
-- Používej skutečné projektové příkazy. Minimálně podle dopadu proveď čistou instalaci, typecheck, lint, testy, build a kontraktové kontroly. Relevantní kořenové příkazy zahrnují `pnpm typecheck`, `pnpm unit`, `pnpm contract:check`, `pnpm ci:gates` a `python scripts/release_gate.py`; přesný rozsah vždy ověř v aktuálních manifestech a workflow.
+- API runtime závislosti synchronizuj také s explicitním seznamem v `apps/kajovo-hotel-api/Dockerfile`. API i Dagmar manifest používají pro kanonický OpenAPI stejný FastAPI 0.115.14 jako produkční image. Na developerském PC ověř import aplikace ve skutečně sestaveném produkčním image před nasazením.
+- Používej skutečné projektové příkazy. Minimálně podle dopadu proveď čistou instalaci, typecheck, lint, testy, build a kontraktové kontroly. Relevantní kořenové příkazy zahrnují `pnpm typecheck`, `pnpm unit`, `pnpm contract:check`, `pnpm ci:gates` a `python scripts/release_gate.py`; přesný rozsah vždy ověř v aktuálních manifestech a validačních skriptech.
 - Ověř samostatný build dotčených frontendů, API testy, Playwright smoke/E2E a vizuální kontroly, pokud se změna týká UI. Každá uživatelsky viditelná změna se ověřuje na desktopu, tabletu i mobilu.
 - Administrátorské vizuální Playwright scénáře běží postupně (`workers: 1`), protože každá přihlášená obrazovka současně načítá několik API modulů a paralelní prohlížeče vyčerpávaly pool testovací databáze. Rozsah viewportů a scénářů se nemění. Admin smoke spouští API přes Python 3.11 také lokálně.
 - Ověř, že build nebo generování nezanechá neočekávané změny sledovaných souborů a že OpenAPI i generovaný klient jsou aktuální.
-- GitHub CI v `.github/workflows/ci-gates.yml` musí chránit stejný aktuální kontrakt jako lokální testy. Produkční deploy v `.github/workflows/deploy-production.yml` smí navazovat pouze na úspěšné CI nad správným SHA.
-- Produkční PostgreSQL používá `postgres:16.15-alpine3.23`. Běžný plný deploy před zastavením služeb odmítá downgrade nebo změnu hlavní verze oproti běžícímu PostgreSQL; zachovává původní datový volume a nikdy neobnovuje starou DB přes novější zápisy. CI i izolovaný recovery nástroj používají stejnou verzi.
+- Automatické nasazení z GitHubu navázané na testovací běh je vypnuté. Produkční nasazení spusť přímým SSH z developerského PC až po úspěšných lokálních kontrolách přesného SHA a artefaktu.
+- Produkční PostgreSQL používá `postgres:16.15-alpine3.23`. Běžný plný deploy před zastavením služeb odmítá downgrade nebo změnu hlavní verze oproti běžícímu PostgreSQL; zachovává původní datový volume a nikdy neobnovuje starou DB přes novější zápisy. Lokální testy i izolovaný recovery nástroj používají stejnou verzi.
 - API/admin deploy automaticky porovnává úplné chráněné snapshoty přes stávající Docker oprávnění deploy účtu. Pomocný kontejner používá neměnné ID původního běžícího API image před i po buildu, chráněné dočasnou nespouštěnou kontejnerovou referencí proti image GC, nemá síť, capabilities ani Docker socket a pevné kořeny připojuje pouze ke čtení. Nginx i ostatní konfigurace zůstávají soukromé; do evidence jdou jen hashe a metadata. Neúplná evidence, chyba přenosu či rozdíl snapshotů zastaví deploy. Sudo, skupiny, ACL a práva hostových souborů se nerozšiřují. Viz docs/DEPLOY_AUTOMATION.md.
 - Produkční SSH deploy před uploadem čistí pouze nedokončené release archivy, staré zdrojové stromy kromě nejnovějšího a nepoužívanou Docker build/image cache; běžící image ani pojmenované databázové a mediální volumes se nemažou.
 - Produkční Nginx musí obsloužit HTTP ACME challenge bez předčasného HTTPS redirectu, používat aktivní Certbot lineage `hotel.hcasc.cz-renewed` a deploy musí vyžadovat platnost certifikátu delší než 30 dní bez rozšíření sudo oprávnění deploy uživatele.
-- Selhání testu, buildu, CI, commitu, pushe, deploye nebo produkční validace analyzuj, oprav a celý dotčený řetězec zopakuj. Zastav se pouze na doloženém blockeru chybějícího oprávnění, tajného údaje, externí služby nebo rozhodnutí vlastníka.
+- Selhání testu, buildu, commitu, pushe, deploye nebo produkční validace analyzuj, oprav a celý dotčený řetězec zopakuj. Zastav se pouze na doloženém blockeru chybějícího oprávnění, tajného údaje, externí služby nebo rozhodnutí vlastníka.
 
-## Main-only CI
+## Publikace na main a místní přejímka
 
 - Nová PR jsou zakázaná (`has_pull_requests=false`). Změny commituj a pushuj přímo na `main`; nevytvářej feature větve ani PR. Pokud main používá jiný worktree, pracuj nad přesným `origin/main` v detached checkoutu a pushuj `HEAD:main` bez přepisování historie.
-- Ostatní větve mají zakázané creation/update; main je chráněný proti deletion/non_fast_forward. Lokální kontroly jsou před pushem, GitHub status checks po pushi blokují deploy.
-- Jediné základní CI má jobs `validate` a `api-runtime-image`, oba na explicitním `ubuntu-24.04` kompatibilním s připnutým Playwrightem; nepoužívej pro ně pohyblivý `ubuntu-latest`. `pnpm ci:gates` je úplný plán `scripts/release_gate.py` bez přeskočení. Browser baseline má dva skutečné API toky na desktopu/tabletu/telefonu, `workers: 1`, bez retry/mock rout. Podrobné existující smoke/visual sady jsou povinné podle dopadu změny, ne jako duplicitní běh každého commitu.
-- Docker runtime/proxy, přenositelnost Voice Core a Android oddělení zůstávají povinné. Placené provider volání do běžného CI nepatří. Deploy přijímá pouze úspěšný push CI nad stále aktuálním main SHA.
+- Ostatní větve mají zakázané creation/update; main je chráněný proti deletion/non_fast_forward. Před pushem proveď kontroly na developerském PC.
+- Na lokálním Linuxu nebo ve VM použij Ubuntu 24.04 kompatibilní s připnutým Playwrightem. `pnpm ci:gates` je úplný plán `scripts/release_gate.py` bez přeskočení. Browser baseline má dva skutečné API toky na desktopu, tabletu a telefonu, `workers: 1`, bez retry a mock rout. Další smoke a vizuální sady vybírej podle dopadu změny.
+- Docker runtime/proxy, přenositelnost Voice Core a Android oddělení jsou povinné. Placené provider volání vyžaduje samostatné oprávnění. Nasazuj pouze otestovaný artefakt z aktuálního main SHA.
 
 - Produkční users smoke pro změny omezené na frontend, datovou projekci v housekeeping.py/housekeeping_reservations.py, jejich testy a povolená metadata používá ověřený `HOTEL_USERS_SMOKE_MODE=read-only`; nezakládá uživatele ani nespouští onboardingové SMTP. `select_users_smoke_mode` odmítá tento režim pro ostatní změny API aplikačního kódu a neznámé zdroje. Plný deploy a jeho runtime kontroly se tím nemění.
 
 ## Commit, deploy a produkční ověření
 
 - Před commitem zkontroluj celý diff soubor po souboru a ověř, že nezmizela nesouvisející funkce.
-- Po úspěšných kontrolách vytvoř věcný commit, pushni jej na správnou větev a ověř GitHub Actions pro konkrétní commit SHA.
+- Po úspěšných kontrolách vytvoř věcný commit, pushni jej na správnou větev a ověř publikované SHA a jeho shodu s lokálně otestovaným zdrojem.
 - Dohledni skutečný deploy, nasazený commit, runtime artefakt, stav služeb a relevantní logy na produkčním serveru.
 - Produkční validace musí ověřit skutečné chování na `https://hotel.hcasc.cz` a/nebo `https://hotel.hcasc.cz/admin`, nikoliv jen HTTP dostupnost. Podle dopadu otestuj přihlášení, RBAC, datový tok, změnu stavu, persistenci, chybové stavy a mobilní/tabletové/desktopové zobrazení.
-- Na konci stručně uveď změněné, vytvořené a odstraněné soubory, uzavřenou matici dopadů, testy a jejich výsledky, commit, push, CI, deploy, nasazené SHA a konkrétní produkční scénáře. Nevydávej zamýšlenou činnost za provedenou.
+- Na konci stručně uveď změněné, vytvořené a odstraněné soubory, uzavřenou matici dopadů, testy a jejich výsledky, commit, push, lokální přejímku, deploy, nasazené SHA a konkrétní produkční scénáře. Nevydávej zamýšlenou činnost za provedenou.
 
 ## Voice Core boundary
 
@@ -129,7 +146,7 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 - Voice Core v1 has an empty capability registry, no tools and no action executor. Sessions use server-built fixed instructions and `tool_choice: none`.
 - Dagmar owns assistant_memory and the shared memory contract. Hotel injects the backend-only Lístečky transport at https://listecky.hcasc.cz/mcp; explicit voice/admin operations use MCP without fallback. Durable host identities precede network writes and deterministically derive operation UUIDs; retry/reconnect preserve the original authenticated task. The MCP token stays out of model/browser arguments and does not grant acoustic intent. Automatic curation/context/settings use the same shared tables. Shared generation checks fence deletions, disconnected tasks, provider continuation and curator batches; metadata polling refreshes independent-client changes. Long-term memory never stores raw transcripts/audio. Voice content, prompts, tool bodies and credentials never enter logs/audit. Context is untrusted data. See docs/voice-memory.md; validate isolated MCP transport, SQLite, real PostgreSQL image and responsive memory CRUD. Ordinary conversation readiness stays independent of MCP availability.
 - OpenAI API keys use AES-256-GCM with a separate server environment master key; never reuse SMTP encryption. Provider secrets are forbidden in logs, audit and exports. Ordinary audit/log artifacts retain no voice request bodies, audio or transcripts.
-- Voice validation includes `pnpm ci:voice-core`, isolated copy-out, responsive UI and the actual production API image. Paid smoke calls require `VOICE_CORE_LIVE_SMOKE=1` and never run in ordinary CI.
+- Voice validation includes `pnpm ci:voice-core`, isolated copy-out, responsive UI and the actual production API image. Paid smoke calls require `VOICE_CORE_LIVE_SMOKE=1` and are excluded from ordinary local test runs.
 
 
 - Dagmar uses native Realtime/WebRTC barge-in and one capture/playback path. Playback must never gate the input track. No speaker checkbox or manual interruption button remains; mute and Stop are independent. Record actual AEC/noise-suppression/AGC constraints/settings and classify acoustic evidence honestly. The user cancelled mandatory iPhone 15 Pro physical acceptance on 2026-10-04; do not claim it was performed.
@@ -140,7 +157,7 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 - Whole Dagmar is in packages/dagmar-server and packages/dagmar-browser above generic Voice Core. The hotel injects current auth/revocation, technical DB/secrets, URL prefix/navigation, release metadata. Historical diagnostic volumes and their separate keys stay offline and are never mounted by the API. Own migrations run in an empty database; legacy host tables are import sources only. examples/dagmar-host is a loopback test-auth host, never another production login. Copy-out must install/build/run without hotel source or node_modules.
 - Start/Stop logical calls and reconnect connections have backend-authorized ownership.
 - The deployed voice chat has no debug switch, recorder, diagnostic API, collector, event batching, stats sampling or diagnostic storage tasks. The functional voice orb keeps its AudioContext analysers. LogicalCall is an owner-authorized functional application contract spanning provider reconnects; microphone start never waits for diagnostics.
-- Paid implementation tests share a durable USD 10 reservation ledger across both stages, including Realtime/transcription/curator/fixtures. Missing usage holds the reservation. Normal CI performs no paid provider request or actual MCP/SMTP mutation.
+- Paid implementation tests share a durable USD 10 reservation ledger across both stages, including Realtime/transcription/curator/fixtures. Missing usage holds the reservation. Ordinary local tests perform no paid provider request or actual MCP/SMTP mutation.
 
 - Backend memory/catalog text snapshots are untrusted assistant output_text context, never user messages or human instructions. Preserve real function_call/output pairs. Realtime input_image requires a user-role image item by its public schema; it carries no human text/audio and cannot create human provenance, memory intent or consent. Only native VAD/committed audio and its matched transcript can do so.
 
@@ -158,7 +175,7 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 - Recoverable request rejection is distinct from fatal/unknown provider failure. Usage is unique per provider response and may upgrade a missing observation without double charging. Noise reduction candidates are opt-in backend configuration; do not claim acoustic effectiveness or enable experimental DSP without measured comparison. The original USD 10 ledger and cancelled mandatory iPhone acceptance still apply.
 - Rollback is a main-only compatible application correction preserving shared-memory schema, mutation journals, original request IDs and keys. Never restore an old live database over later writes; historical diagnostic storage remains offline.
 
-CI ověřuje absenci diagnostických rout, požadavků, MediaRecorderu a periodických úloh, funkční lifecycle na desktopu/tabletu/telefonu a offline čtení v1/v2. Syntetická zátěž měří režii, nikoliv kvalitu živého audia. Technický heartbeat/playback-ready nevytváří obchodní audit; požadovaný audit se dokončuje v samostatném workeru s vlastní DB session. HTTP access log patří pouze hostovému Nginxu; oba frontendové image musí vypnout access log přímo v server bloku a zachovat error logy. Hostový hotel_safe neobsahuje query ani referer a vynechává úspěšné healthchecky, heartbeat a polling. Hostový standardní error log používá úroveň error v HTTP i HTTPS serveru; není sanitizovaný a může obsahovat URI/query/referer včetně aktivních tokenových cest /login/reset a /api/auth/unlock. Docker a hostové logy mají omezenou velikost/retenci. CI ověřuje skutečné image a logy přes izolovaný proxy řetězec; upstream výpadek se nikdy netestuje vypínáním produkčního API. Viz docs/observability.md.
+Lokální testy ověřují absenci diagnostických rout, požadavků, MediaRecorderu a periodických úloh, funkční lifecycle na desktopu/tabletu/telefonu a offline čtení v1/v2. Syntetická zátěž měří režii, nikoliv kvalitu živého audia. Technický heartbeat/playback-ready nevytváří obchodní audit; požadovaný audit se dokončuje v samostatném workeru s vlastní DB session. HTTP access log patří pouze hostovému Nginxu; oba frontendové image musí vypnout access log přímo v server bloku a zachovat error logy. Hostový hotel_safe neobsahuje query ani referer a vynechává úspěšné healthchecky, heartbeat a polling. Hostový standardní error log používá úroveň error v HTTP i HTTPS serveru; není sanitizovaný a může obsahovat URI/query/referer včetně aktivních tokenových cest /login/reset a /api/auth/unlock. Docker a hostové logy mají omezenou velikost/retenci. CI ověřuje skutečné image a logy přes izolovaný proxy řetězec; upstream výpadek se nikdy netestuje vypínáním produkčního API. Viz docs/observability.md.
 
 
 - Dagmar has the assistant_memory function and an opt-in native Realtime MCP server hotel_mail. Mail has no host intent router or business tool executor. Its pinned 23-tool contract is verified before import and after provider import; only mail_send_execute requires approval. The full native definition is imported with session.update once per provider session. Cached-label activation waits for matching imported schemas and completed import transport; failed import cannot enable Mail. Actual provider credential redaction requires real raw WebRTC evidence when that measurement is authorized; deterministic tests must never be reported as such proof. Mail tools run without pre-result progress speech; Mail availability is independent of ordinary voice readiness. The generic browser observes managed_mcp_servers and never continues or approves calls.
@@ -247,11 +264,7 @@ Snapshot runtime má po celou výměnu API vlastní dočasný image tag a nespou
   kompatibilního backendu před přepnutím; produkční vynucení musí být
   ověřené s 1. Jiné hodnoty zablokují start.
 
-Koordinované nasazení přes přímé SSH používá trailer `CML-Coordinated-Cutover: true`.
-CI a tvorba artefaktů dále běží; pouze automatický produkční job pro tento
-commit nepřepne portál mimo řízené nasazení. Publikovaný otestovaný artefakt
-se v tomto režimu nasazuje přímým SSH z Codexu. Ostatní commity zachovávají
-původní automatizační pravidlo. Tato výjimka nevypíná testy.
+Koordinované nasazení přes přímé SSH používá trailer `CML-Coordinated-Cutover: true`. Testy i přejímku artefaktu proveď na developerském PC před nasazením.
 
 - Nové CML UI aktivuje pracovní roli až po úspěšném načtení identity pro
   poslední aktuální generaci. Opožděná ruční či automatická volba nesmí

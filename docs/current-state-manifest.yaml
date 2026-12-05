@@ -53,6 +53,8 @@ security:
 
 ci:
   workflow: .github/workflows/ci-gates.yml
+  github_workflow_enabled: false
+  test_execution: developer_pc
   branch: main
   pull_requests: disabled
   jobs: [validate, api-runtime-image]
@@ -64,6 +66,8 @@ ci:
 
 deploy:
   workflow: .github/workflows/deploy-production.yml
+  github_workflow_enabled: false
+  method: direct_ssh
   server_ipv4: 89.221.222.92
   compose_files:
     - infra/compose.prod.yml
