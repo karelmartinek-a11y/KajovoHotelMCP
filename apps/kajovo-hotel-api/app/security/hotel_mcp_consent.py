@@ -45,8 +45,7 @@ async def consent(
         ):
             raise ValueError("invalid_ticket")
         if payload["action"] == "inspect":
-            scopes = await run_in_threadpool(provider.pending_scopes, payload["ticket"])
-            result = {"scopes": scopes}
+            result = await run_in_threadpool(provider.pending_details, payload["ticket"])
         elif payload["action"] == "approve":
             redirect = await run_in_threadpool(provider.approve, payload["ticket"], subject)
             result = {"redirect": redirect}

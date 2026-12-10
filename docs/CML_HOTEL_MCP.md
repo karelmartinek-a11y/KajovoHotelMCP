@@ -68,3 +68,5 @@ Při výsledku `confirm` se případné schválené opakování váže na
 `previous_id` a vrácené `delivery_date`.
 Osvětlení se řídí přes KájovoSmart. Běžná přejímka tohoto MCP nevyžaduje
 fyzický povel ani odeslání zprávy.
+
+MailAI používá vlastní OAuth registraci s PKCE pro všech dvanáct čtecích a zápisových rozsahů. Kód při připojení převezme místní klient na přesné adrese `http://127.0.0.1:39761/mailai/callback`.

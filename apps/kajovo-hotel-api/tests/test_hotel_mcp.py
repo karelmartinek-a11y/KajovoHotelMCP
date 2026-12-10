@@ -174,8 +174,11 @@ class SignedFixtureMember(httpx.Auth):
         yield request
 
 
-@pytest.mark.parametrize("write_access", [False, True])
-def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write_access):
+@pytest.mark.parametrize(
+    ("write_access", "callback"),
+    [(False, CALLBACK), (True, CALLBACK), (False, "http://127.0.0.1:39761/mailai/callback")],
+)
+def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write_access, callback):
     app, key, _factory = hotel_mcp_app
     scopes = [BREAKFAST_READ, BREAKFAST_WRITE] if write_access else [BREAKFAST_READ]
 
@@ -194,7 +197,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
             registration = await http.post(
                 ISSUER + "/register",
                 json={
-                    "redirect_uris": [CALLBACK],
+                    "redirect_uris": [callback],
                     "token_endpoint_auth_method": "none",
                     "grant_types": ["authorization_code", "refresh_token"],
                     "response_types": ["code"],
@@ -208,7 +211,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
             request = {
                 "client_id": client_id,
                 "response_type": "code",
-                "redirect_uri": CALLBACK,
+                "redirect_uri": callback,
                 "resource": RESOURCE,
                 "code_challenge_method": "S256",
                 "code_challenge": challenge,
@@ -252,7 +255,10 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 content=inspect,
                 headers=signed(key, "POST", WEB_CONSENT, inspect, **owner),
             )
-            assert inspected.json() == {"scopes": scopes}
+            expected = {"scopes": scopes}
+            if callback != CALLBACK:
+                expected["client"] = "MailAI"
+            assert inspected.json() == expected
             approve = json.dumps({"ticket": ticket, "action": "approve"}).encode()
             approved = await http.post(
                 WEB_CONSENT,
@@ -265,7 +271,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 "client_id": client_id,
                 "grant_type": "authorization_code",
                 "code": code,
-                "redirect_uri": CALLBACK,
+                "redirect_uri": callback,
                 "code_verifier": verifier,
                 "resource": RESOURCE,
             }

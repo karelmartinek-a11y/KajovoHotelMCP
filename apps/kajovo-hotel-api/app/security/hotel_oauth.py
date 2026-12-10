@@ -61,7 +61,12 @@ def _digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+MAILAI_CALLBACK = "http://127.0.0.1:39761/mailai/callback"
+
+
 def _callback(value: str) -> bool:
+    if value == MAILAI_CALLBACK:
+        return True
     url = urlsplit(value)
     return (
         url.scheme == "https"
@@ -236,13 +241,16 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
             query["state"] = params.state
         return str(params.redirect_uri) + "?" + urlencode(query)
 
-    def pending_scopes(self, ticket: str) -> list[str]:
+    def pending_details(self, ticket: str) -> dict[str, list[str] | str]:
         with self.sessions() as db:
             row = _grant(db, "pending", ticket)
             if row is None:
                 raise PermissionError("Připojení vypršelo.")
             params = AuthorizationParams.model_validate(row.payload["params"])
-            return params.scopes or list(DEFAULT_SCOPES)
+            result: dict[str, list[str] | str] = {"scopes": params.scopes or list(DEFAULT_SCOPES)}
+            if str(params.redirect_uri) == MAILAI_CALLBACK:
+                result["client"] = "MailAI"
+            return result
 
     def _load(self, kind: str, value: str) -> dict[str, Any] | None:
         with self.sessions() as db:

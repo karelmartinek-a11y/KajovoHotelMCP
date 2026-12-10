@@ -36,7 +36,7 @@ async function consent(action) {
 async function showScope() {
   try {
     if (!ticket) throw new Error(t("Chybí žádost o připojení."));
-    const {scopes} = await consent("inspect");
+    const {scopes, client} = await consent("inspect");
     const labels = {
       "breakfast:read": t("čtení snídaní"), "breakfast:write": t("změny snídaní"),
       "lost_found:read": t("čtení ztrát a nálezů"), "lost_found:write": t("změny ztrát a nálezů"),
@@ -45,7 +45,7 @@ async function showScope() {
       "inventory_snidane:read": t("čtení Skladu Snídaně"), "inventory_drogerie:read": t("čtení Skladu Drogerie"),
       "inventory_snidane:write": t("změny ve Skladu Snídaně"), "inventory_drogerie:write": t("změny ve Skladu Drogerie"),
     };
-    scope.textContent = t("ChatGPT žádá o: ") + scopes.map(value => labels[value]).join(", ") + ".";
+    scope.textContent = t("ChatGPT žádá o: ").replace("ChatGPT", client === "MailAI" ? "MailAI" : "ChatGPT") + scopes.map(value => labels[value]).join(", ") + ".";
     button.disabled = false;
   } catch (error) {
     status.textContent = error.message;
@@ -57,10 +57,12 @@ button.addEventListener("click", async () => {
   try {
     const {redirect} = await consent("approve");
     const callback = new URL(redirect);
-    if (callback.origin !== "https://chatgpt.com") throw new Error(t("Návratová adresa není platná."));
+    const mailAI = callback.origin === "http://127.0.0.1:39761" && callback.pathname === "/mailai/callback" && !callback.username && !callback.password && !callback.hash;
+    if (!mailAI && callback.origin !== "https://chatgpt.com") throw new Error(t("Návratová adresa není platná."));
     const link = document.createElement("a");
     link.href = callback.href;
-    link.textContent = t("Dokončit připojení v ChatGPT");
+    if (mailAI) link.target = "_top";
+    link.textContent = t("Dokončit připojení v ChatGPT").replace("ChatGPT", mailAI ? "MailAI" : "ChatGPT");
     status.replaceChildren(link);
   } catch (error) {
     status.textContent = error.message;
