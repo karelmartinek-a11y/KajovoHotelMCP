@@ -123,6 +123,29 @@ class FakeHousekeepingClient(BetterHotelHousekeepingClient):
         return {"data": [], "meta": {"action": "updated"}}
 
 
+def test_tile_colors_follow_catalog_by_id(monkeypatch):
+    client = FakeHousekeepingClient()
+    day = date(2026, 9, 17)
+    rows = client.reservations_for_day(day)
+    for row in rows:
+        row["reservation_tag"] = [{"id": "green", "name": "Old"}, {"id": "orange"}]
+    monkeypatch.setattr(client, "reservations_for_day", lambda day: rows)
+    calls = []
+
+    def catalog(path, query):
+        calls.append(path)
+        return [{"id": "orange", "name": "A", "color": "#F57722"},
+                {"id": "green", "name": "B", "bg_color": "#148B43"}]
+
+    monkeypatch.setattr(client, "_list_pages", catalog)
+    rooms = client.build_overview(day)["rooms"]
+    assert calls == ["/res-tag"]
+    for group in ("stays", "departures", "arrivals"):
+        stay = next(item for room in rooms for item in room[group])
+        assert [(tag["name"], tag["color"]) for tag in stay["reservation_tags"]] == [
+            ("B", "#148B43"), ("A", "#F57722")]
+
+
 def test_housekeeping_overview_combines_schedule_and_current_cleaning_state() -> None:
     overview = FakeHousekeepingClient().build_overview(date(2026, 9, 17))
 

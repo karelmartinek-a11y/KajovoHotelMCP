@@ -309,6 +309,22 @@ class BetterHotelHousekeepingClient:
                     records[str(item["id"])] = item
         return sorted(records.values(), key=lambda item: (str(item.get("arrival")), str(item["id"])))
 
+    def _apply_tag_colors(self, reservations: list[dict[str, Any]]) -> None:
+        tags = [tag for row in reservations for tag in (row.get("reservation_tag") or [])
+                if isinstance(tag, dict) and tag.get("id")]
+        if not tags:
+            return
+        try:
+            catalog = self._list_pages("/res-tag", {})
+        except (BetterHotelHousekeepingError, TimeoutError):
+            # Keep the room overview usable if the optional catalogue is unavailable.
+            return
+        by_id = {str(entry["id"]): entry for entry in catalog if entry.get("id")}
+        for tag in tags:
+            entry = by_id.get(str(tag["id"]), {})
+            tag["color"] = entry.get("bg_color") or entry.get("color") or tag.get("color")
+            tag["name"] = entry.get("name") or tag.get("name")
+
     def blocks_for_day(self, day: date) -> list[dict[str, Any]]:
         records = self._list_pages('/reservation', {
             'filter[from]': day.isoformat(), 'filter[to]': day.isoformat(),
@@ -336,6 +352,7 @@ class BetterHotelHousekeepingClient:
         blocks = self.blocks_for_day(service_date) if include_blocks else []
         selected = self.reservations_for_day(service_date, include_options=True) if include_options else self.reservations_for_day(service_date)
         current = [item for item in selected if not _is_option(item)] if service_date == today else self.reservations_for_day(today)
+        self._apply_tag_colors(selected)
         output_rooms: list[dict[str, Any]] = []
         for raw_room in current_rooms:
             room_id = str(raw_room.get("room_id") or "").strip()

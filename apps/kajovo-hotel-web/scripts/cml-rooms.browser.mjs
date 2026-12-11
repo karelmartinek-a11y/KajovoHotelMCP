@@ -60,9 +60,9 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    for(const row of rows){
     const tile=page.locator('[data-room-id="'+row.room_id+'"]'),box=await tile.boundingBox();
     await referencePage.evaluate(({row,width})=>{document.querySelector('#reference').style.width=width+'px';window.renderReference(row,'2026-10-30');},{row,width:box.width});
-    await referencePage.locator('.k-hk-room').waitFor();await referencePage.locator('.k-hk-room').evaluate((node,width)=>{node.style.width=width+'px';node.style.height='122px';},box.width);
+    await referencePage.locator('.k-hk-room').waitFor();await referencePage.locator('.k-hk-room').evaluate((node,width)=>{node.style.width=width+'px';node.style.height='132px';},box.width);
     const actual=await tile.evaluate(node=>{const style=getComputedStyle(node),top=node.querySelector('.room-top');return {height:node.getBoundingClientRect().height,header:top.getBoundingClientRect().height,bg:getComputedStyle(top).backgroundColor,border:style.borderColor,radius:style.borderRadius,slots:[...node.querySelectorAll('.room-slot')].map(n=>getComputedStyle(n).backgroundColor)};});
-    const expected=await referencePage.locator('.k-hk-room').evaluate(node=>{node.style.height='122px';const style=getComputedStyle(node),top=node.querySelector('.k-hk-room__topline');return {height:node.getBoundingClientRect().height,header:top.getBoundingClientRect().height,bg:getComputedStyle(top).backgroundColor,border:style.borderColor,radius:style.borderRadius,slots:[...node.querySelectorAll('.k-hk-room__slot')].map(n=>getComputedStyle(n).backgroundColor)};});
+    const expected=await referencePage.locator('.k-hk-room').evaluate(node=>{node.style.height='132px';const style=getComputedStyle(node),top=node.querySelector('.k-hk-room__topline');return {height:node.getBoundingClientRect().height,header:top.getBoundingClientRect().height,bg:getComputedStyle(top).backgroundColor,border:style.borderColor,radius:style.borderRadius,slots:[...node.querySelectorAll('.k-hk-room__slot')].map(n=>getComputedStyle(n).backgroundColor)};});
     assert.deepEqual(actual,expected,row.room_number+' original component geometry and palette');
     const midpoint=(node,selector)=>{const box=node.getBoundingClientRect(),text=node.querySelector(selector).getBoundingClientRect();return Math.round((text.x+text.width/2-box.x)/box.width*100);};
     assert.equal(await tile.evaluate(midpoint,'.room-top strong'),await referencePage.locator('.k-hk-room').evaluate(midpoint,'.k-hk-room__topline strong'),'Room number alignment follows the original');
@@ -85,6 +85,11 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    await expect(page.locator('.room-person').first()).toHaveAttribute('src','/assets/icons/hotel-adults.svg');
    await expect(page.locator('.room-requirement[data-request-kind=dog][data-request-state=green]').first()).toHaveAttribute('src','/assets/icons/hotel-dog-green.svg');
    const beforeTheme=await appearance();const injectedTheme=await page.addStyleTag({content:':root{--bg:hotpink;--text:lime;--accent:purple;--line:red;--panel:yellow;--muted:orange;--k-color-room-clean:blue;--k-color-reservation-confirmed:black;color-scheme:dark}'});assert.deepEqual(await appearance(),beforeTheme,'Menu theme cannot change room semantics or typography');
+   for(const dot of await page.locator('.room-tags span').all()){
+    const box=await dot.boundingBox();
+    assert(box.width>=12 && box.height===box.width);
+    assert(await dot.evaluate(n=>n.getBoundingClientRect().top>=n.closest('.room-stamp').querySelector('.room-country').getBoundingClientRect().bottom));
+   }
    await expect(page.locator('.room-tags span').first()).toHaveCSS('background-color','rgb(171, 205, 239)');
    await expect(page.locator('.room-country img').first()).toHaveCSS('width','26px');
    if(output)await page.screenshot({path:output+'/'+engine+'-'+width+'-theme.png',fullPage:true});

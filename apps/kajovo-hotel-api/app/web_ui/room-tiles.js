@@ -39,7 +39,7 @@ function stamp(stay,kind,date) {
  const tags=el('span',{class:'room-tags'});
  for(const tag of stay.reservation_tags??[]){
   const dot=el('span',{title:tag.name||tag.id,'aria-label':tag.name||tag.id});
-  dot.style.backgroundColor=tag.color||'currentColor';
+  if(tag.color)dot.style.backgroundColor=tag.color;
   tags.append(dot);
  }
  people.append(tags);
