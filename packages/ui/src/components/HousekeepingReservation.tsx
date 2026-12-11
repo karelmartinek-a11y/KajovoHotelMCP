@@ -37,6 +37,14 @@ export function PersonCounts({ stay }: { stay: HousekeepingStayRead }): JSX.Elem
   </span>;
 }
 
+function ReservationTags({ stay }: { stay: HousekeepingStayRead }): JSX.Element | null {
+  const tags = (stay.reservation_tags ?? []).filter((tag) => tag.name || tag.color);
+  if (!tags.length) return null;
+  return <span className="k-hk-reservation-tags" aria-label="Štítky rezervace">
+    {tags.map((tag) => <span key={tag.id} className="k-hk-reservation-tag" title={tag.name ?? undefined} aria-label={tag.name ?? 'Štítek'} style={{ backgroundColor: tag.color ?? 'currentColor' }} />)}
+  </span>;
+}
+
 export function requirementConfirmed(stay: HousekeepingStayRead, kind: ReservationAmenityKind): boolean {
   return (stay.amenities ?? []).some((item) => item.kind === kind && item.active && item.state === 'green');
 }
@@ -94,7 +102,7 @@ export function ReservationStamp({ stay, kind, date }: { stay: HousekeepingStayR
   const name = reservationTileName(stay);
   return <span className={`k-hk-reservation k-hk-reservation--${stay.reservation_state ?? 'unknown'}`} data-reservation-id={stay.reservation_id} data-stay-kind={kind}>
     <span className="k-hk-reservation__identity"><b className="k-hk-reservation__name" title={names.length ? names.join(', ') : name}>{name}</b><CountryFlag stay={stay} /></span>
-    <PersonCounts stay={stay} />
+    <span className="k-hk-reservation__people"><PersonCounts stay={stay} /><ReservationTags stay={stay} /></span>
     <span className="k-hk-reservation__event" title={`${label}${kind === 'stay' ? '' : ` ${time ?? '?'}`} · ${t('Noc pobytu:')} ${nights}`}>
       <b className="k-hk-reservation__time">{kind === 'stay' ? '' : `${kind === 'departure' ? '←' : '→'}${time ?? '?'}`}</b><b className="k-hk-reservation__nights" style={numberWidth(nights)}>{nights}</b>
     </span>
@@ -106,7 +114,7 @@ export function ReservationDetails({ stay, kind, date, onConfirm }: { stay: Hous
   const timestamp = (value?: string | null) => value ? new Intl.DateTimeFormat(getIntlLocale(), { timeZone: 'Europe/Prague', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '?';
   return <section className={`k-hk-reservation-detail k-hk-reservation--${stay.reservation_state ?? 'unknown'}`} data-reservation-id={stay.reservation_id}>
     <h3>{t(kind === 'departure' ? 'Odjezd' : kind === 'arrival' ? 'Příjezd' : 'Pobyt')}{stay.reservation_code ? ` · ${stay.reservation_code}` : ''}</h3>
-    <PersonCounts stay={stay} />
+    <span className="k-hk-reservation-detail__people"><PersonCounts stay={stay} /><ReservationTags stay={stay} /></span>
     <dl>
       <dt>{t('Rezervace')}</dt><dd>{stay.reservation_code ?? stay.reservation_id}</dd>
       <dt>{t('Stav rezervace')}</dt><dd>{stay.reservation_state ? t(RESERVATION_LABELS[stay.reservation_state]) : stay.reservation_status_name ?? '?'}</dd>

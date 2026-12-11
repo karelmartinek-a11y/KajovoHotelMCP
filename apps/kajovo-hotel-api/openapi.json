@@ -2206,6 +2206,13 @@
             ],
             "title": "Reservation Status Name"
           },
+          "reservation_tags": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationTagRead"
+            },
+            "title": "Reservation Tags",
+            "type": "array"
+          },
           "unknown_persons": {
             "default": 0,
             "minimum": 0.0,
@@ -4822,6 +4829,41 @@
           "quantity"
         ],
         "title": "ReservationRequirementConfirm",
+        "type": "object"
+      },
+      "ReservationTagRead": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "ReservationTagRead",
         "type": "object"
       },
       "SelectRoleRequest": {

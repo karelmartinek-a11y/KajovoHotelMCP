@@ -313,6 +313,11 @@ class HousekeepingChargeRead(BaseModel):
     quantity: float
     date: str | None = None
 
+class ReservationTagRead(BaseModel):
+    id: str
+    name: str | None = None
+    color: str | None = None
+
 
 class HousekeepingStayRead(BaseModel):
     reservation_id: str
@@ -343,6 +348,7 @@ class HousekeepingStayRead(BaseModel):
     dog_count: int | None = Field(default=None, ge=0)
     cot_required: bool | None = None
     charges: list[HousekeepingChargeRead] = Field(default_factory=list)
+    reservation_tags: list[ReservationTagRead] = Field(default_factory=list)
 
 
 class HousekeepingBlockRead(BaseModel):

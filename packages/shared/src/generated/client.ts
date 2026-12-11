@@ -334,6 +334,7 @@ export type HousekeepingStayRead = {
   "reservation_id": string;
   "reservation_state"?: "confirmed" | "checked_in" | "checked_out" | "option" | null;
   "reservation_status_name"?: string | null;
+  "reservation_tags"?: Array<ReservationTagRead>;
   "unknown_persons"?: number;
 };
 export type InventoryAuditLogRead = {
@@ -677,6 +678,11 @@ export type ReservationAmenityUpdate = {
 export type ReservationRequirementConfirm = {
   "quantity": number;
   "version": number;
+};
+export type ReservationTagRead = {
+  "color"?: string | null;
+  "id": string;
+  "name"?: string | null;
 };
 export type SelectRoleRequest = {
   "role": string;

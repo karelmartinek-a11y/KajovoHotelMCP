@@ -65,6 +65,7 @@ def _stay_read(reservation: dict[str, Any], service_date: date | None = None) ->
         "arrival": reservation["arrival"], "departure": reservation["departure"],
         "checked_in": action.get("checkedin"), "checked_out": action.get("checkedout"),
         "amenities": [],
+        "reservation_tags": [{"id": str(tag.get("id")), "name": str(tag.get("name") or "").strip() or None, "color": str(tag.get("color") or "").strip() or None} for tag in (reservation.get("reservation_tag") or []) if isinstance(tag, dict) and tag.get("id")],
         **details,
     }
 
@@ -228,7 +229,7 @@ class BetterHotelHousekeepingClient:
                 "filter[range_type]": range_type,
                 "filter[mode]": "hotel",
                 "filter[state]": state,
-                "expand[]": ["room", "reservation_status", "reservation_action", "guest", "guest.address", "company", "company.address", "agency", "guest_list", "guest_list.guest", "guest_list.guest.address", "guest_list.guest_type", "reservation_note", "bill.bill_item"],
+                "expand[]": ["room", "reservation_status", "reservation_action", "reservation_tag", "guest", "guest.address", "company", "company.address", "agency", "guest_list", "guest_list.guest", "guest_list.guest.address", "guest_list.guest_type", "reservation_note", "bill.bill_item"],
             },
         )
         deduplicated: dict[str, dict[str, Any]] = {}
