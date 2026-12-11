@@ -9,13 +9,14 @@
 .room-reference .room-slot{display:block;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden}
 .room-reference .room-slot+.room-slot{box-shadow:inset 0 1px #d6d1c8}
 .room-reference .room-stamp{box-sizing:border-box;display:grid;grid-template-rows:13px 12px 10px 13px;align-content:start;align-items:center;padding:1px 2px;width:100%;height:100%;min-width:0;overflow:hidden;font:10px/1 Arial,sans-serif}
-.room-reference .room-identity{display:grid;grid-template-columns:minmax(0,1fr) 13px;gap:1px;align-items:center;min-width:0;height:13px;overflow:hidden}
+.room-reference .room-identity{display:grid;grid-template-columns:minmax(0,1fr) 26px;gap:1px;align-items:center;min-width:0;height:13px;overflow:visible}
 .room-reference .room-guest{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11px;line-height:13px}
-.room-reference .room-country{display:grid;place-items:center;width:13px;height:10px;overflow:hidden;font-size:10px;font-weight:700}
-.room-reference .room-country img{display:block;width:13px;height:9px;border:0;box-shadow:none}
-.room-reference .room-people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;height:12px;min-width:0;overflow:hidden}
-.room-reference .room-people>span{container-type:inline-size;display:flex;align-items:center;justify-content:center;gap:0;height:12px;min-width:0;overflow:hidden}
-.room-reference .room-people>span:first-child{justify-content:flex-start}.room-reference .room-people>span:last-child{justify-content:flex-end}
+.room-reference .room-country{display:grid;place-items:center;width:26px;height:18px;align-self:start;background:none;border:0;overflow:hidden;font-size:10px;font-weight:700}
+.room-reference .room-country img{display:block;width:26px;height:18px;border:0;box-shadow:none}
+.room-reference .room-people{display:flex;gap:1px;height:12px;min-width:0;overflow:hidden}
+.room-reference .room-people>[data-age-group]{flex:0 1 14px;container-type:inline-size;display:flex;align-items:center;justify-content:center;gap:0;height:12px;min-width:0;overflow:hidden}
+.room-reference .room-tags{margin-left:auto;display:flex;align-items:end;gap:1px;min-width:0}
+.room-reference .room-tags span{height:6px;width:6px;border-radius:50%;box-shadow:inset 0 0 0 .5px #0005}
 .room-reference .reservation-checked_out .room-person{filter:invert(1)}
 .room-reference .room-person{width:7px;height:11px;flex-shrink:0;fill:currentColor}
 .room-reference .room-people b{display:block;min-width:0;font-size:min(11px,calc((100cqi - 7px)/var(--digits,1)/.65));line-height:12px;font-variant-numeric:tabular-nums}

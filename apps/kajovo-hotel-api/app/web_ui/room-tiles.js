@@ -28,7 +28,7 @@ function country(stay) {
  const fallback='/assets/icons/globe.svg';
  const flag=/^[A-Z]{2}$/.test(code)?'/assets/icons/hotel-vlajka-'+code.toLowerCase()+'.svg':fallback;
  return el('span',{class:'room-country',title:name,'aria-label':name},el('img',{
-  src:flag,alt:'',width:13,height:9,onerror:({currentTarget})=>{
+  src:flag,alt:'',width:26,height:18,onerror:({currentTarget})=>{
    if(currentTarget.getAttribute('src')!==fallback)currentTarget.src=fallback;
   },
  }));
@@ -36,6 +36,13 @@ function country(stay) {
 function stamp(stay,kind,date) {
  const name=guestName(stay),nights=nightCount(stay,date),label=kind==='departure'?'CHECK-OUT':kind==='arrival'?'CHECK-IN':t('POBYT'),time=kind==='departure'?stay.departure_time:stay.arrival_time;
  const people=el('span',{class:'room-people'},...['adults','children','infants'].map((key,index)=>el('span',{'data-age-group':key,title:[t('Dospělí'),t('Děti 2–17 let'),t('Mimina do 2 let')][index]+': '+(stay[key]??'?'),style:'--digits:'+String(stay[key]??'?').length},person(key),el('b',{},stay[key]??'?'))));
+ const tags=el('span',{class:'room-tags'});
+ for(const tag of stay.reservation_tags??[]){
+  const dot=el('span',{title:tag.name||tag.id,'aria-label':tag.name||tag.id});
+  dot.style.backgroundColor=tag.color||'currentColor';
+  tags.append(dot);
+ }
+ people.append(tags);
  const dogs=stay.dog_count,requests=el('span',{class:'room-requests'},
   el('span',{class:'room-dog',title:t('Pes: ')+(dogs??'?')},dogs==null?'?':dogs>0?[requirementIcon(stay,'dog'),el('b',{style:'--digits:'+String('×'+dogs).length},'×'+dogs)]:null),
   el('span',{class:'room-cot',title:t('Dětská postýlka')},stay.cot_required==null?'?':stay.cot_required?requirementIcon(stay,'cot'):null),

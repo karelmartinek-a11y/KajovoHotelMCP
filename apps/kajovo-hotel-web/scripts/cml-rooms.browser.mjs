@@ -10,7 +10,7 @@ import AxeBuilder from '@axe-core/playwright';
 const root=new URL('../../kajovo-hotel-api/app/web_ui/',import.meta.url),origin='https://hotel.example.test',prefix='/sections/hotel/';
 const rows=['101','102','103','201','202','203','204','205'].map((number,index)=>({room_id:'room-'+number,room_number:number,floor:number[0],housekeeping_status_key:['clean','dirty','stay_no_linen','stay_with_linen','technical_issue','do_not_disturb','windows_cleaned','painted'][index],occupied:index===0,current_persons:index===0?2:0,departure_today:index===1,arrival_today:index===2,blocks:[],arrivals:[],departures:[],stays:[]}));
 
-const stay=(state,id='reservation-1')=>({reservation_id:id,reservation_code:id,arrival:'2026-10-28',departure:'2026-11-02',arrival_time:'14:30',departure_time:'10:00',reservation_state:state,persons:4,adults:2,children:1,infants:1,country_code:'CZ',country_name:'Česko',guests:[{name:'Zkušební host s velmi dlouhým jménem'}],dog_count:2,cot_required:true,housekeeping_note:'Izolovaná poznámka',amenities:[]});
+const stay=(state,id='reservation-1')=>({reservation_id:id,reservation_code:id,arrival:'2026-10-28',departure:'2026-11-02',arrival_time:'14:30',departure_time:'10:00',reservation_state:state,reservation_tags:[{id:'1',name:'VIP',color:'#abcdef'}],persons:4,adults:2,children:1,infants:1,country_code:'CZ',country_name:'Česko',guests:[{name:'Zkušební host s velmi dlouhým jménem'}],dog_count:2,cot_required:true,housekeeping_note:'Izolovaná poznámka',amenities:[]});
 rows[0].departures=[stay('checked_out')];rows[0].arrivals=[stay('confirmed','reservation-2')];
 rows[1].stays=[stay('checked_in')];rows[2].arrivals=[stay('option')];rows[3].blocks=[{block_id:'synthetic-block',coverage:'full',arrival:'2026-10-29',departure:'2026-11-02'}];
 rows[4].arrivals=[stay(null)];rows[5].departures=[stay('confirmed'),stay('checked_in')];
@@ -66,7 +66,7 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
     assert.deepEqual(actual,expected,row.room_number+' original component geometry and palette');
     const midpoint=(node,selector)=>{const box=node.getBoundingClientRect(),text=node.querySelector(selector).getBoundingClientRect();return Math.round((text.x+text.width/2-box.x)/box.width*100);};
     assert.equal(await tile.evaluate(midpoint,'.room-top strong'),await referencePage.locator('.k-hk-room').evaluate(midpoint,'.k-hk-room__topline strong'),'Room number alignment follows the original');
-    for(const [current,original]of [['.room-top','.k-hk-room__topline'],['.room-body','.k-hk-room__body'],['.room-stamp','.k-hk-reservation'],['.room-identity','.k-hk-reservation__identity'],['.room-people','.k-hk-person-counts'],['.room-event','.k-hk-reservation__event'],['.room-requests','.k-hk-requests--compact'],['.room-stay-label','.k-hk-room__stay-label']]){
+    for(const [current,original]of [['.room-top','.k-hk-room__topline'],['.room-body','.k-hk-room__body'],['.room-stamp','.k-hk-reservation'],['.room-identity','.k-hk-reservation__identity'],['.room-people','.k-hk-reservation__people'],['.room-event','.k-hk-reservation__event'],['.room-requests','.k-hk-requests--compact'],['.room-stay-label','.k-hk-room__stay-label']]){
      const dimensions=(node,selector)=>{const origin=node.getBoundingClientRect();return [...node.querySelectorAll(selector)].map(n=>{const b=n.getBoundingClientRect();return [b.x-origin.x,b.y-origin.y,b.width,b.height].map(v=>Math.round(v*10)/10);});};
      const measured=await tile.evaluate(dimensions,current),referenceSize=await referencePage.locator('.k-hk-room').evaluate(dimensions,original);
      assert.deepEqual(measured,referenceSize,row.room_number+' '+current+' geometry matches original');
@@ -85,6 +85,8 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    await expect(page.locator('.room-person').first()).toHaveAttribute('src','/assets/icons/hotel-adults.svg');
    await expect(page.locator('.room-requirement[data-request-kind=dog][data-request-state=green]').first()).toHaveAttribute('src','/assets/icons/hotel-dog-green.svg');
    const beforeTheme=await appearance();const injectedTheme=await page.addStyleTag({content:':root{--bg:hotpink;--text:lime;--accent:purple;--line:red;--panel:yellow;--muted:orange;--k-color-room-clean:blue;--k-color-reservation-confirmed:black;color-scheme:dark}'});assert.deepEqual(await appearance(),beforeTheme,'Menu theme cannot change room semantics or typography');
+   await expect(page.locator('.room-tags span').first()).toHaveCSS('background-color','rgb(171, 205, 239)');
+   await expect(page.locator('.room-country img').first()).toHaveCSS('width','26px');
    if(output)await page.screenshot({path:output+'/'+engine+'-'+width+'-theme.png',fullPage:true});
    await injectedTheme.evaluate(node=>node.remove());
    await expect(page.locator('label').filter({has:page.getByLabel('Datum',{exact:true})})).toContainText('Datum');
