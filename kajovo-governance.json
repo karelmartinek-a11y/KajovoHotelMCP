@@ -1,0 +1,14 @@
+{
+  "contract": "kajovo-governance/1",
+  "service_id": "kajovohotel",
+  "openai_points": [],
+  "dependencies": [
+    {
+      "service_id": "kajovokomunikaceai",
+      "endpoint": "https://kajovokomunikace-mcp-ai-agent.hcasc.cz/mcp"
+    }
+  ],
+  "excluded_archives": [
+    "historical/voice-packages/"
+  ]
+}
