@@ -7,5 +7,7 @@ COPY apps/kajovo-hotel-web/public/downloads/kajovo-hotel-android.apk /usr/share/
 # New section assets are served by the signed API; no old browser bundle enters this image.
 RUN rm -f /usr/share/nginx/html/index.html /usr/share/nginx/html/50x.html && chmod -R a+rX /usr/share/nginx/html
 
+COPY kajovo-governance.json /kajovo-governance.json
+
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]

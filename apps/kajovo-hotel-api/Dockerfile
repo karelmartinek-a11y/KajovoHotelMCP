@@ -40,6 +40,8 @@ RUN useradd --create-home --shell /bin/bash appuser \
 
 USER appuser
 
+COPY kajovo-governance.json /kajovo-governance.json
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=5 \

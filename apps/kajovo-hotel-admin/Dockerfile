@@ -31,6 +31,8 @@ COPY infra/cml-web-retirement/service-worker.js /usr/share/nginx/html/cml-retire
 # Deployment archives are private; the Nginx worker must still read public assets.
 RUN chmod -R a+rX /usr/share/nginx/html
 
+COPY kajovo-governance.json /kajovo-governance.json
+
 EXPOSE 80
 
 CMD ["nginx", "-g", "daemon off;"]
