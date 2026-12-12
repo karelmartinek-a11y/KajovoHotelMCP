@@ -13,6 +13,15 @@
 .room-reference .room-guest{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11px;line-height:13px}
 .room-reference .room-country{display:grid;place-items:center;width:26px;height:18px;align-self:start;background:none;border:0;overflow:hidden;font-size:10px;font-weight:700}
 .room-reference .room-country img{display:block;width:26px;height:18px;border:0;box-shadow:none}
+/* CML exports a 20-unit icon inside a framed 34-unit square. Crop only
+   the outer frame, keeping the flag's own white areas and the grid intact. */
+.room-reference .room-country img[src*="/hotel-vlajka-"],
+.room-reference .room-person{
+ clip-path:inset(calc(50% - var(--icon-half)) calc(50% - var(--icon-half)));
+ transform:scale(1.65);
+}
+.room-reference .room-country img{--icon-half:5.5px}
+.room-reference .room-person{--icon-half:2.2px}
 .room-reference .room-people{display:flex;gap:1px;height:12px;min-width:0;overflow:hidden}
 .room-reference .room-people>[data-age-group]{flex:0 1 14px;container-type:inline-size;display:flex;align-items:center;justify-content:center;gap:0;height:12px;min-width:0;overflow:hidden}
 .room-reference .room-tags{margin-left:auto;display:flex;align-items:center;gap:1px;flex:none}

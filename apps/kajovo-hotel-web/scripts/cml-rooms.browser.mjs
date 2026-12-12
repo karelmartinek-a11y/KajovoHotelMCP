@@ -83,6 +83,12 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    if(output)await page.screenshot({path:output+'/'+engine+'-'+width+'-original-palette.png',fullPage:true});
    await expect(page.locator('.room-country img').first()).toHaveAttribute('src','/assets/icons/hotel-vlajka-cz.svg');
    await expect(page.locator('.room-person').first()).toHaveAttribute('src','/assets/icons/hotel-adults.svg');
+   for(const kind of ['departure','arrival','stay']){
+    const stamp=page.locator('.room-stamp[data-stay-kind="'+kind+'"]').first();
+    const icons=stamp.locator('.room-country img,.room-person');
+    assert.equal(await icons.count(),4);
+    assert(await icons.evaluateAll(images=>images.every(img=>getComputedStyle(img).clipPath.startsWith('inset('))));
+   }
    await expect(page.locator('.room-requirement[data-request-kind=dog][data-request-state=green]').first()).toHaveAttribute('src','/assets/icons/hotel-dog-green.svg');
    const beforeTheme=await appearance();const injectedTheme=await page.addStyleTag({content:':root{--bg:hotpink;--text:lime;--accent:purple;--line:red;--panel:yellow;--muted:orange;--k-color-room-clean:blue;--k-color-reservation-confirmed:black;color-scheme:dark}'});assert.deepEqual(await appearance(),beforeTheme,'Menu theme cannot change room semantics or typography');
    for(const dot of await page.locator('.room-tags span').all()){
