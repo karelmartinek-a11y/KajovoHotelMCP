@@ -138,6 +138,8 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
 
     def _client(self, client_id: str) -> OAuthClientInformationFull | None:
         with self.sessions() as db:
+            if client_id == "kajovoflow":
+                return None
             row = db.get(HotelOAuthClient, client_id)
             return OAuthClientInformationFull.model_validate(row.payload) if row else None
 
@@ -147,6 +149,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
     def _register(self, client: OAuthClientInformationFull) -> None:
         if (
             not client.client_id
+            or client.client_id == "kajovoflow"
             or client.token_endpoint_auth_method != "none"
             or not client.redirect_uris
             or len(client.redirect_uris) > 4
@@ -274,6 +277,22 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
         if values is None or values["client_id"] != client.client_id:
             return None
         return RefreshToken.model_validate({**values, "token": refresh_token})
+
+    def issue_flow_token(self) -> str:
+        from sqlalchemy import delete
+
+        with self.sessions() as db, db.begin():
+            from sqlalchemy.dialects.postgresql import insert
+
+            db.execute(insert(HotelOAuthClient).values(
+                id="kajovoflow", created_at=int(time.time()),
+                payload={"client_id": "kajovoflow", "grant_types": ["client_credentials"]},
+            ).on_conflict_do_nothing(index_elements=["id"]))
+            db.execute(delete(HotelOAuthGrant).where(HotelOAuthGrant.expires_at <= int(time.time())))
+            return _put(db, "access", secrets.token_urlsafe(32), 300, {
+                "client_id": "kajovoflow", "scopes": list(SCOPES),
+                "resource": RESOURCE, "subject": OWNER,
+            })
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         values = await run_in_threadpool(self._load, "access", token)
