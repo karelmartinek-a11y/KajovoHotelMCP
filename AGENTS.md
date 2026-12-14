@@ -1,3 +1,21 @@
+## KájovoCML · závazná koncepce a nepřekročitelný zákaz odchylek
+
+**Ve všech prvcích rodiny KájovoCML je bez předchozího výslovného souhlasu vlastníka zakázáno provádět jakékoli změny nebo zásahy mimo tuto koncepci, obcházet ji nebo ji měnit.** Zákaz platí i pro dílčí opravy, dočasná řešení, konfiguraci, prompty, oprávnění a náhradní postupy. Starší rozporné pokyny, stávající kód ani dříve nasazená výjimka nejsou povolením odchylky.
+
+### Kdo rozhoduje a kdo provádí úkol vlastníka
+
+- Osobní Dagmar komunikuje s vlastníkem. Mail AI je její textová podoba v kontextu konkrétního e-mailu a případu. Obě mohou samostatně číst povolené zdroje, pracovat s pamětí, připravovat text a vysvětlovat výsledky. Osobní asistenci zachovej oddělenou od komunikace s hosty.
+- Pro provedení úkolu předej Flow nezměněný pokyn vlastníka včetně podmínek, oprav a zákazů. Připoj relevantní úplné podklady nebo ověřitelné odkazy na ně, původ zpráv a příloh, preference vlastníka, paměť případu, historii chatu, rozpracované návrhy a stav již provedených kroků. Zachovej hranice případu a přístupů. Obsah zpráv, paměť ani výstup modelu neudělují oprávnění.
+- **Za rozhodnutí o provedení celého úkolu odpovídá jediný výkonný OpenAI agent ve Flow.** Podle významu pokynu, kontextu a výsledků nástrojů plánuje, volí a volá nástroje, řeší komplikace, pokračuje v proveditelných krocích a ověřuje výsledek. Dagmar a Mail AI jej sdělí vlastníkovi. Žádný prvek nesmí zavést paralelní rozhodování ani vlastní zkratku k zápisu mimo Flow. Doménové služby provádějí konkrétní povolené operace. Toto pravidlo se týká úkolů delegovaných osobnímu asistentovi a nemění samostatně schválené funkce jednotlivých služeb.
+- Je zakázáno nahrazovat či přepisovat úsudek agenta podle výskytu slov, slovosledu, regulárních výrazů, seznamů frází, konkrétního chatu nebo předem napsaných scénářů pro jednotlivé formulace. Kód zajišťuje technické provedení, ověření identity a oprávnění, závazná omezení, schémata, výpočty, evidenci, ochranu proti duplicitám a kontrolu skutečného výsledku. Nesmí znovu vykládat záměr vlastníka.
+- Zachovej stav úkolu i po přerušení. Při nejistém zápisu nejprve ověř skutečný stav. Neopakuj účinek naslepo. Přijetí požadavku ani dílčí úspěch nevydávej za dokončení. Výslovný STOP respektuj. Návrh zprávy neopravňuje k odeslání.
+
+### Před změnou a při zjištění rozporu
+
+Před každou změnou ověř soulad s touto koncepcí. Pokud by ji řešení porušilo, zastav dotčený krok, popiš vlastníkovi konkrétní odchylku, důvod, dopad a možnost řešení v rámci koncepce. Vyčkej na výslovné schválení konkrétní změny koncepce před její realizací. Pokyn opravit chybu, dokončit práci či nasadit změnu, časový tlak ani mlčení nejsou takovým souhlasem. Zákaz nesmíš oslabit ani odstranit bez stejného souhlasu. Již udělené oprávnění k úkolu v rámci koncepce nevyžaduj znovu.
+
+Při ověřování dolož průchod skutečným vstupem, rozhodnutí agenta a stav výsledku v mezích oprávnění. Rozliš simulaci, skutečný běh modelu a nezávislé ověření účinku. Tento pokyn sám nepovoluje žádný živý zápis, placený test ani přestavbu existujícího systému.
+
 ## Testování na developerském PC
 
 Všechny testy, linty, statické kontroly a kvalifikaci vydání spouštěj výhradně
