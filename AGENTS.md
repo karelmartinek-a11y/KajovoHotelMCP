@@ -10,6 +10,10 @@
 - Je zakázáno nahrazovat či přepisovat úsudek agenta podle výskytu slov, slovosledu, regulárních výrazů, seznamů frází, konkrétního chatu nebo předem napsaných scénářů pro jednotlivé formulace. Kód zajišťuje technické provedení, ověření identity a oprávnění, závazná omezení, schémata, výpočty, evidenci, ochranu proti duplicitám a kontrolu skutečného výsledku. Nesmí znovu vykládat záměr vlastníka.
 - Zachovej stav úkolu i po přerušení. Při nejistém zápisu nejprve ověř skutečný stav. Neopakuj účinek naslepo. Přijetí požadavku ani dílčí úspěch nevydávej za dokončení. Výslovný STOP respektuj. Návrh zprávy neopravňuje k odeslání.
 
+### Webové přihlášení do Better Hotelu
+
+Pokud kterýkoli prvek KájovoCML potřebuje pracovat v přihlášeném webovém rozhraní Better Hotelu, musí přihlášení i všechny úkony v této relaci provést výhradně na produkčním serveru KájovoCML. Platí to pro ruční ovládání i automatizaci. Nepoužívej prohlížeč ani webovou relaci na počítači uživatele, na vývojovém počítači ani jinde mimo produkční server, a to ani při jeho nedostupnosti. Zachovej stávající oprávnění a pravidla pro přístup přes KájovoBetterHotelMCP.
+
 ### Před změnou a při zjištění rozporu
 
 Před každou změnou ověř soulad s touto koncepcí. Pokud by ji řešení porušilo, zastav dotčený krok, popiš vlastníkovi konkrétní odchylku, důvod, dopad a možnost řešení v rámci koncepce. Vyčkej na výslovné schválení konkrétní změny koncepce před její realizací. Pokyn opravit chybu, dokončit práci či nasadit změnu, časový tlak ani mlčení nejsou takovým souhlasem. Zákaz nesmíš oslabit ani odstranit bez stejného souhlasu. Již udělené oprávnění k úkolu v rámci koncepce nevyžaduj znovu.
