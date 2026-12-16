@@ -687,8 +687,8 @@ body:has(.k-users, .k-hk-board) .k-page { background: var(--k-color-surface); }
 .k-hk-reservation__country { display: grid; place-items: center; width: 26px; height: 18px; overflow: hidden; font-size: 13px; line-height: 13px; font-weight: 700; }
 .k-hk-country-flag { display: block; width: 26px; height: 18px; border: 0; box-shadow: none; }
 .k-hk-reservation__people .k-hk-reservation-tag { flex-basis: 12px; width: 12px; height: 12px; }
-.k-hk-reservation-tags { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 2px; max-width: 42%; overflow: hidden; }
-.k-hk-reservation-tag { display: block; flex: 0 0 14px; width: 14px; height: 14px; outline: 1px solid #0006; outline-offset: -1px; border-radius: 50%; }
+.k-hk-reservation-tags { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--k-eclipse-space-2px); max-width: 42%; overflow: hidden; }
+.k-hk-reservation-tag { display: block; flex: 0 0 14px; width: 14px; height: 14px; outline: 1px solid #0006; outline-offset: -1px; border-radius: var(--k-eclipse-radius-circle); }
 .k-hk-reservation-detail__people { display: flex; align-items: center; gap: var(--k-spacing-3); }
 .k-hk-requests { display: flex; align-items: center; justify-content: center; gap: var(--k-spacing-hairline); min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
 .k-hk-requests__items { display: flex; flex: 0 1 auto; align-items: center; gap: var(--k-spacing-hairline); min-width: 0; overflow: hidden; }

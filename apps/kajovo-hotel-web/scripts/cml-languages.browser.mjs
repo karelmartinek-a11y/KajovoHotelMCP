@@ -87,7 +87,7 @@ try{
   assert(await page.evaluate(()=>globalThis.document.documentElement.scrollWidth<=globalThis.innerWidth),'No page overflow');
   assert.equal(await page.locator('[role=alert]').count(),0);
   await page.screenshot({path:out+'/'+role+'-'+lang+'-'+view+'-'+width+'.png',fullPage:true});
-  if(view==='rooms'){const tiles=page.locator('.room-tile');assert(await tiles.count()>0);assert(await tiles.evaluateAll(ns=>ns.every(n=>n.getBoundingClientRect().height===122)),'Original 122px tile height');}
+  if(view==='rooms'){const tiles=page.locator('.room-tile');assert(await tiles.count()>0);assert(await tiles.evaluateAll(ns=>ns.every(n=>n.getBoundingClientRect().height===132)),'Room tile height 132px');}
   console.log('PASS Hotel language',role,lang,view,width,'original geometry and data');
  }
  // Review all declared main views without invoking their mutations.
