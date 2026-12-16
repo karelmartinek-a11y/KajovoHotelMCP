@@ -85,7 +85,7 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
     args = {}
     if method == "PATCH" and path.startswith("/room-current-status/"):
         name = WRITE
-        args = {"request_id": str(uuid.uuid4()), "room_id": path.split("/")[-1],
+        args = {"request_id": str(uuid.uuid4()), "room_id": path.removeprefix("/room-current-status/"),
                 "status_id": body["room_status_id"]}
         if body.get("note"):
             args["note"] = body["note"]

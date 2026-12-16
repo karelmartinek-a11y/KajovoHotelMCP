@@ -1,4 +1,5 @@
 from datetime import date
+from threading import Barrier
 
 import pytest
 
@@ -10,9 +11,12 @@ from app.services.housekeeping import BetterHotelHousekeepingClient, BetterHotel
 
 def test_full_overview_and_breakfast(monkeypatch):
     calls = []
+    simultaneous = Barrier(9, timeout=5)
 
     async def call(name, arguments, token):
         assert name == bridge.READ
+        if arguments["dataset"] == "stays":
+            simultaneous.wait()
         calls.append(arguments)
         more = arguments["dataset"] == "breakfast" and "cursor" not in arguments
         return {"data": [], "meta": {"has_more": more, "cursor": "next" if more else None}}

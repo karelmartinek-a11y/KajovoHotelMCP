@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gettext
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -257,8 +258,14 @@ class BetterHotelHousekeepingClient:
     def reservations_for_day(self, day: date, *, include_options: bool = False) -> list[dict[str, Any]]:
         records: dict[str, dict[str, Any]] = {}
         states = ["confirmed", "checked_out", "waiting"] if include_options else ["confirmed", "checked_out"]
-        for range_type, state in [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]:
-            for item in self.list_reservations(day, range_type=range_type, state=state):
+        filters = [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]
+        # All independent filters start together. Keep the original merge order even
+        # when later queries finish first. Each cursor still depends on its page.
+        with ThreadPoolExecutor(max_workers=len(filters)) as pool:
+            batches = [(state, pool.submit(self.list_reservations, day, range_type=kind, state=state))
+                       for kind, state in filters]
+        for state, batch in batches:
+            for item in batch.result():
                 if (not include_options and _is_option(item)) or (state == "waiting" and not _is_option(item)) or not item.get("id"):
                     continue
                 if str(item.get("arrival", "")) <= day.isoformat() <= str(item.get("departure", "")):
