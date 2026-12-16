@@ -16,8 +16,6 @@ from app.services.breakfast.sync import (
 
 
 def test_better_hotel_sync_maps_food_flags_to_breakfast_days(monkeypatch) -> None:
-    monkeypatch.setenv("BETTER_HOTEL_ACCESS_TOKEN", "access")
-    monkeypatch.setenv("BETTER_HOTEL_CLIENT_TOKEN", "client")
     settings = Settings(_env_file=None)
     client = BetterHotelBreakfastClient(settings)
 
@@ -90,7 +88,7 @@ def test_breakfast_sync_admin_endpoint_and_removed_mailbox(api_request) -> None:
     status, payload = api_request("/api/v1/admin/settings/breakfast-sync")
     assert status == 200
     assert isinstance(payload, dict)
-    assert payload["provider"] == "better_hotel_api"
+    assert payload["provider"] == "kajovobetterhotel_mcp"
     assert payload["breakfast_window_days_forward"] == 7
     assert payload["breakfast_food_codes"] == [1, 2, 3]
     assert payload["scheduler_interval_seconds"] == 300

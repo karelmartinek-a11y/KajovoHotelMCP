@@ -4,9 +4,6 @@ import hashlib
 import json
 import logging
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,6 +22,7 @@ from app.db.models import (
     BreakfastOrder,
     BreakfastStatus,
 )
+from app.services import better_hotel_mcp
 from app.services.better_hotel_notes import housekeep_note
 from app.services.breakfast.diets import ensure_diets, project_flags
 from app.time_utils import utc_now
@@ -180,61 +178,16 @@ def build_breakfast_source_key(*, service_date: date, reservation_ids: set[str])
 class BetterHotelBreakfastClient:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.base_url = settings.better_hotel_connector_base_url.rstrip("/")
-        self.timeout_seconds = max(5, int(settings.better_hotel_request_timeout_seconds))
         self.breakfast_food_codes = parse_breakfast_food_codes(settings.better_hotel_breakfast_food_codes)
 
     def is_configured(self) -> bool:
-        return bool(self.settings.better_hotel_access_token.strip() and self.settings.better_hotel_client_token.strip())
+        return better_hotel_mcp.configured()
 
     def _request_json(self, path: str, query: dict[str, str | list[str] | None]) -> dict[str, Any]:
-        if not self.is_configured():
-            raise BetterHotelSyncError(
-                "Chybí Better Hotel tokeny. Nastavte BETTER_HOTEL_ACCESS_TOKEN a BETTER_HOTEL_CLIENT_TOKEN."
-            )
-
-        query_items: list[tuple[str, str]] = []
-        for key, value in query.items():
-            if value is None:
-                continue
-            if isinstance(value, list):
-                for item in value:
-                    query_items.append((key, item))
-            else:
-                query_items.append((key, value))
-        encoded_query = urllib.parse.urlencode(query_items)
-        url = f"{self.base_url}{path}"
-        if encoded_query:
-            url = f"{url}?{encoded_query}"
-
-        request = urllib.request.Request(
-            url,
-            headers={
-                "Accept": "application/json",
-                "X-Access-Token": self.settings.better_hotel_access_token,
-                "X-Client-Token": self.settings.better_hotel_client_token,
-                "User-Agent": "kajovo-hotel-breakfast-sync/1.0",
-            },
-            method="GET",
-        )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
-            if exc.code == 401:
-                raise BetterHotelSyncError("Better Hotel autentizace selhala.") from exc
-            if exc.code == 429:
-                raise BetterHotelSyncError("Better Hotel API vrátilo rate-limit.") from exc
-            raise BetterHotelSyncError(
-                f"Better Hotel API vrátilo HTTP {exc.code}: {body[:300]}"
-            ) from exc
-        except urllib.error.URLError as exc:
-            raise BetterHotelSyncError(f"Better Hotel API není dostupné: {exc.reason}") from exc
-        except json.JSONDecodeError as exc:
-            raise BetterHotelSyncError("Better Hotel API vrátilo neplatný JSON.") from exc
-
-        return _require_dict(payload, label="root")
+            return better_hotel_mcp.request(path, query=query)
+        except better_hotel_mcp.BridgeError as exc:
+            raise BetterHotelSyncError(str(exc)) from exc
 
     def list_breakfast_reservations(
         self,

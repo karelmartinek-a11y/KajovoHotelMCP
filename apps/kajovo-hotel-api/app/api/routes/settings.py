@@ -474,13 +474,14 @@ def _load_breakfast_runtime_status() -> BreakfastSyncRuntimeStatusRead | None:
 @router.get("/breakfast-sync", response_model=BreakfastSyncSettingsRead)
 def get_breakfast_sync_settings() -> BreakfastSyncSettingsRead:
     settings = get_settings()
+    from app.services import better_hotel_mcp
     food_codes = sorted(parse_breakfast_food_codes(settings.better_hotel_breakfast_food_codes))
     return BreakfastSyncSettingsRead(
-        provider="better_hotel_api",
-        connector_base_url=settings.better_hotel_connector_base_url,
+        provider="kajovobetterhotel_mcp",
+        connector_base_url=better_hotel_mcp.ENDPOINT,
         scheduler_enabled=settings.breakfast_scheduler_enabled,
-        access_token_configured=bool(settings.better_hotel_access_token.strip()),
-        client_token_configured=bool(settings.better_hotel_client_token.strip()),
+        access_token_configured=better_hotel_mcp.configured(),
+        client_token_configured=better_hotel_mcp.configured(),
         breakfast_window_days_forward=max(0, int(settings.better_hotel_breakfast_window_days_forward)),
         breakfast_food_codes=food_codes,
         scheduler_interval_seconds=max(60, int(settings.breakfast_scheduler_interval_seconds)),

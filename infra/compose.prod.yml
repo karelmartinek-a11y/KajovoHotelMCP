@@ -35,6 +35,7 @@ services:
     logging: *bounded-logging
     volumes:
       - api_data:/app/data
+      - /etc/kajovo-hotel/betterhotel-mcp.json:/run/kajovo-hotel-betterhotel.json:ro
     environment:
       # Public CML key only, staged in the existing api_data volume. No private
       # signing key or provider credential is shared with this service.
@@ -51,9 +52,6 @@ services:
       KAJOVO_API_ADMIN_PASSWORD: ${KAJOVO_API_ADMIN_PASSWORD:-}
       HOTEL_ADMIN_EMAIL: ${HOTEL_ADMIN_EMAIL:-}
       HOTEL_ADMIN_PASSWORD: ${HOTEL_ADMIN_PASSWORD:-}
-      BETTER_HOTEL_CONNECTOR_BASE_URL: ${BETTER_HOTEL_CONNECTOR_BASE_URL:-https://api.better-hotel.com/api/connector/v/1}
-      BETTER_HOTEL_ACCESS_TOKEN: ${BETTER_HOTEL_ACCESS_TOKEN:-}
-      BETTER_HOTEL_CLIENT_TOKEN: ${BETTER_HOTEL_CLIENT_TOKEN:-}
       KAJOVO_API_SMTP_ENABLED: ${KAJOVO_API_SMTP_ENABLED:-false}
       KAJOVO_API_SMTP_FROM_EMAIL: ${KAJOVO_API_SMTP_FROM_EMAIL:-noreply@kajovohotel.local}
       KAJOVO_API_SMTP_ENCRYPTION_KEY: ${KAJOVO_API_SMTP_ENCRYPTION_KEY:-dev-only-smtp-key-change-in-production}

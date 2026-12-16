@@ -78,7 +78,7 @@ Backend před každým zápisem vyhledá cílový stav přesnou shodou v živém
 
 ## Přístup a bezpečnost
 
-Better Hotel volání probíhají pouze z API serveru. Používají stejné `BETTER_HOTEL_ACCESS_TOKEN` a `BETTER_HOTEL_CLIENT_TOKEN` jako synchronizace snídaní; tokeny se neposílají do prohlížeče ani do odpovědí.
+Pokoje i snídaně používají výhradně KájovoBetterHotelMCP. Hotel API má vlastní OAuth účet kajovo-hotel-operations s nástroji hotel_operations_page a hotel_room_status_update. Soubor /etc/kajovo-hotel/betterhotel-mcp.json se připojuje pouze ke čtení. Přímé API tokeny Hotel nepřebírá. Filtry, stránkování a kontrola stavu po zápisu zůstávají zachované.
 
 Role `admin`, `recepce` a `pokojská` mají `housekeeping:read` i `housekeeping:write`. Jemná oprávnění ikon vynucuje API podle aktivní role. Ostatní role nemají k endpointům přístup. Zápis zároveň podléhá session, CSRF a standardnímu audit middleware.
 
@@ -103,4 +103,4 @@ Web volá GET i PATCH přehledu s include_blocks=true. API čte stránkované /r
 
 Bez příjezdu a odjezdu se probíhající pobyt zobrazí přes celou šířku v barvě své rezervace. Teprve pokoj bez příjezdu, odjezdu i pobytu má bílou prázdnou rezervační část. Odjezd vždy patří hornímu bloku, příjezd dolnímu, chybějící blok je bílý. Oba bloky mají celou šířku a pevnou polovinu výšky těla; každý přebírá výhradně stav své rezervace. Pozadí nemá gradient. Obsah, ikony a jejich potvrzování zůstávají; plné údaje včetně pokračujícího pobytu jsou v detailu.
 
-Při změně přístupů Better Hotelu se před produkčním nasazením na serveru provede autentizované čtení jednoho pokoje. Chybějící, odmítnuté nebo nepoužitelné nové přístupy zastaví nasazení před přepsáním konfigurace a výměnou služeb. Kontrola nevypisuje tokeny ani hotelová data.
+Před přepnutím připojení ověř přes strojový účet přístup k inventáři pokojů i rezervacím pro snídaně. Po nasazení ověř celý přehled a výsledek plánované synchronizace. Při chybě není náhradní přímé spojení.

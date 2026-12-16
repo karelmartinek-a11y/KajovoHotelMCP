@@ -47,33 +47,6 @@ class Settings(BaseSettings):
     breakfast_scheduler_interval_seconds: int = 300
     breakfast_scheduler_retry_seconds: int = 30
     breakfast_scheduler_max_retries: int = 3
-    better_hotel_connector_base_url: str = Field(
-        default="https://api.better-hotel.com/api/connector/v/1",
-        validation_alias=AliasChoices(
-            "BETTER_HOTEL_CONNECTOR_BASE_URL",
-            "KAJOVO_API_BETTER_HOTEL_CONNECTOR_BASE_URL",
-            "BETTER_HOTEL_BASE_URL",
-            "KAJOVO_API_BETTER_HOTEL_BASE_URL",
-        ),
-    )
-    better_hotel_access_token: str = Field(
-        default="",
-        validation_alias=AliasChoices(
-            "BETTER_HOTEL_ACCESS_TOKEN",
-            "KAJOVO_API_BETTER_HOTEL_ACCESS_TOKEN",
-            "A_TOKEN",
-            "A_token",
-        ),
-    )
-    better_hotel_client_token: str = Field(
-        default="",
-        validation_alias=AliasChoices(
-            "BETTER_HOTEL_CLIENT_TOKEN",
-            "KAJOVO_API_BETTER_HOTEL_CLIENT_TOKEN",
-            "C_TOKEN",
-            "C_token",
-        ),
-    )
     better_hotel_breakfast_window_days_forward: int = Field(
         default=7,
         validation_alias=AliasChoices("KAJOVO_API_BETTER_HOTEL_BREAKFAST_WINDOW_DAYS_FORWARD"),
@@ -81,10 +54,6 @@ class Settings(BaseSettings):
     better_hotel_breakfast_food_codes: str = Field(
         default="1,2,3",
         validation_alias=AliasChoices("KAJOVO_API_BETTER_HOTEL_BREAKFAST_FOOD_CODES"),
-    )
-    better_hotel_request_timeout_seconds: int = Field(
-        default=30,
-        validation_alias=AliasChoices("KAJOVO_API_BETTER_HOTEL_REQUEST_TIMEOUT_SECONDS"),
     )
     breakfast_runtime_artifact_dir: str = "/app/data/runtime-artifacts"
     breakfast_whatsapp_config_path: str = "/app/data/credentials/breakfast-whatsapp.json"

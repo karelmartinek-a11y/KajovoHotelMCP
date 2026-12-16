@@ -1,0 +1,54 @@
+from datetime import date
+
+import pytest
+
+from app.config import Settings
+from app.services import better_hotel_mcp as bridge
+from app.services.breakfast.sync import BetterHotelBreakfastClient
+from app.services.housekeeping import BetterHotelHousekeepingClient, BetterHotelHousekeepingError
+
+
+def test_full_overview_and_breakfast(monkeypatch):
+    calls = []
+
+    async def call(name, arguments, token):
+        assert name == bridge.READ
+        calls.append(arguments)
+        more = arguments["dataset"] == "breakfast" and "cursor" not in arguments
+        return {"data": [], "meta": {"has_more": more, "cursor": "next" if more else None}}
+
+    monkeypatch.setattr(bridge, "_call", call)
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+    settings = Settings(_env_file=None)
+    today = date(2026, 12, 16)
+    rooms = BetterHotelHousekeepingClient(settings)
+    rooms.list_current_rooms()
+    rooms.list_room_statuses()
+    rooms.blocks_for_day(today)
+    rooms.reservations_for_day(today, include_options=True)
+    rooms._list_pages("/res-tag", {})
+    BetterHotelBreakfastClient(settings).list_breakfast_reservations(service_start=today, service_end=today)
+    assert [a["dataset"] for a in calls] == ["rooms", "statuses", "blocks"] + ["stays"] * 9 + ["tags", "breakfast", "breakfast"]
+    assert len({(a["state"], a["range_type"]) for a in calls if a["dataset"] == "stays"}) == 9
+    assert calls[-1]["cursor"] == "next"
+
+
+def test_missing_machine_connection_never_uses_provider(monkeypatch, tmp_path):
+    monkeypatch.setattr(bridge, "CREDENTIALS", tmp_path / "missing")
+    with pytest.raises(BetterHotelHousekeepingError):
+        BetterHotelHousekeepingClient(Settings(_env_file=None)).list_current_rooms()
+
+
+def test_room_write_never_retried_on_disconnect(monkeypatch):
+    calls = []
+
+    async def call(name, arguments, token):
+        calls.append((name, arguments))
+        raise TimeoutError
+
+    monkeypatch.setattr(bridge, "_call", call)
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+    with pytest.raises(bridge.BridgeError):
+        bridge.request("/room-current-status/42", method="PATCH", body={"room_status_id": "4"})
+    assert len(calls) == 1 and calls[0][0] == bridge.WRITE
+    assert calls[0][1]["request_id"] and calls[0][1]["room_id"] == "42"

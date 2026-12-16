@@ -1,11 +1,7 @@
 from __future__ import annotations
 
 import gettext
-import json
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
 from datetime import date, datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -13,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pycountry
 
 from app.config import Settings
+from app.services import better_hotel_mcp
 from app.services.better_hotel_notes import housekeep_note
 from app.services.housekeeping_reservations import reservation_details
 
@@ -137,11 +134,9 @@ def _is_option(reservation: dict[str, Any]) -> bool:
 class BetterHotelHousekeepingClient:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.base_url = settings.better_hotel_connector_base_url.rstrip("/")
-        self.timeout_seconds = max(5, int(settings.better_hotel_request_timeout_seconds))
 
     def is_configured(self) -> bool:
-        return bool(self.settings.better_hotel_access_token.strip() and self.settings.better_hotel_client_token.strip())
+        return better_hotel_mcp.configured()
 
     def _request_json(
         self,
@@ -151,49 +146,10 @@ class BetterHotelHousekeepingClient:
         query: dict[str, str | list[str] | None] | None = None,
         body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        if not self.is_configured():
-            raise BetterHotelHousekeepingError(
-                "Chybí Better Hotel tokeny. Nastavte BETTER_HOTEL_ACCESS_TOKEN a BETTER_HOTEL_CLIENT_TOKEN."
-            )
-        query_items: list[tuple[str, str]] = []
-        for key, value in (query or {}).items():
-            if value is None:
-                continue
-            if isinstance(value, list):
-                query_items.extend((key, item) for item in value)
-            else:
-                query_items.append((key, value))
-        encoded_query = urllib.parse.urlencode(query_items)
-        url = f"{self.base_url}{path}"
-        if encoded_query:
-            url = f"{url}?{encoded_query}"
-        headers = {
-            "Accept": "application/json",
-            "X-Access-Token": self.settings.better_hotel_access_token,
-            "X-Client-Token": self.settings.better_hotel_client_token,
-            "User-Agent": "kajovo-hotel-housekeeping/1.0",
-        }
-        data = None
-        if body is not None:
-            headers["Content-Type"] = "application/json"
-            data = json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 401:
-                raise BetterHotelHousekeepingError("Better Hotel autentizace selhala.") from exc
-            if exc.code == 403:
-                raise BetterHotelHousekeepingError("Better Hotel účet nemá oprávnění general/rooms edit.") from exc
-            if exc.code == 429:
-                raise BetterHotelHousekeepingError("Better Hotel API vrátilo rate-limit.") from exc
-            raise BetterHotelHousekeepingError(f"Better Hotel API vrátilo HTTP {exc.code}.") from exc
-        except urllib.error.URLError as exc:
-            raise BetterHotelHousekeepingError(f"Better Hotel API není dostupné: {exc.reason}") from exc
-        except json.JSONDecodeError as exc:
-            raise BetterHotelHousekeepingError("Better Hotel API vrátilo neplatný JSON.") from exc
-        return _require_dict(payload, label="root")
+            return better_hotel_mcp.request(path, query=query, method=method, body=body)
+        except better_hotel_mcp.BridgeError as exc:
+            raise BetterHotelHousekeepingError(str(exc)) from exc
 
     def _list_pages(self, path: str, query: dict[str, str | list[str] | None]) -> list[dict[str, Any]]:
         cursor: str | None = None
@@ -279,7 +235,7 @@ class BetterHotelHousekeepingClient:
         if current_status_id == status_id:
             return room_matches[0]
         payload = self._request_json(
-            f"/room-current-status/{urllib.parse.quote(room_id, safe='')}",
+            f"/room-current-status/{room_id}",
             method="PATCH",
             body={"room_status_id": status_id, "return_detail": True, **({"note": note} if note else {})},
         )
