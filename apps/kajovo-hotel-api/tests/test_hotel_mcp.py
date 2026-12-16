@@ -288,6 +288,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
             ):
                 await sdk.initialize()
                 discovery = (await sdk.list_tools()).tools
+                assert discovery and all(t.meta["hcasc.cz/applicationVersion"] == "0.1.1" for t in discovery)
                 expected_tools = {
                     "breakfast_day_get",
                     "breakfast_order_get",

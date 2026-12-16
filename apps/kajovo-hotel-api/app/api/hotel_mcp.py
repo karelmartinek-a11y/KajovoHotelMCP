@@ -48,6 +48,7 @@ from app.api.schemas import (
     ReservationAmenityState,
     ReservationRequirementConfirm,
 )
+from app.config import get_settings
 from app.db.models import (
     InventoryCardType,
     IssuePriority,
@@ -243,6 +244,7 @@ class HotelTools(FastMCP):
             result.append(
                 tool.model_copy(
                     update={
+                        "meta": {**(tool.meta or {}), "hcasc.cz/applicationVersion": get_settings().app_version},
                         "inputSchema": inputs,
                         "outputSchema": _strip_schema_titles(tool.outputSchema),
                     }
