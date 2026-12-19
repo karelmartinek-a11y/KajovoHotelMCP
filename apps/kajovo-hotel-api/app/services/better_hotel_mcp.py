@@ -13,7 +13,7 @@ import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-ORIGIN = "https://kajovobetterhotel-mcp.hcasc.cz"
+ORIGIN = "https://kajovobetterhotel.hcasc.cz"
 ENDPOINT = ORIGIN + "/mcp"
 READ = "hotel_operations_page"
 WRITE = "hotel_room_status_update"
