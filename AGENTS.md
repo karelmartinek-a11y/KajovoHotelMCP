@@ -355,3 +355,7 @@ Koordinované nasazení přes přímé SSH používá trailer `CML-Coordinated-C
   `hotel.inventory` zachovává obě oprávnění při koordinovaném nasazení.
 
 GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/karelmartinek-a11y/KajovoHotelMCP).
+
+## Názvy prvků KájovoCML
+
+Názvy souvisejících služeb ověř v [registru KájovoCML](https://github.com/karelmartinek-a11y/KajovoMCPDevelopersMCP/blob/main/docs/REPOSITORIES.md).
