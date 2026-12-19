@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "Kájovo Hotel API"
-    app_version: str = "0.1.1"
+    app_version: str = "0.1.2"
     environment: str = "development"
     database_url: str = "sqlite:///./kajovo_hotel.db"
     warehouse_separate_databases: bool | None = None

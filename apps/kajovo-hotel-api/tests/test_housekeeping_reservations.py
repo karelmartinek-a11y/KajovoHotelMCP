@@ -16,8 +16,8 @@ def booking():
 
 
 @pytest.mark.parametrize('birth,expected', [('2024-10-04', 'infants'), ('2024-10-03', 'children'), ('2008-10-04', 'children'), ('2008-10-03', 'adults')])
-def test_birthdays_override_reservation_category(birth, expected):
-    assert guest_age({'guest': {'birth_date': birth}, 'guest_type': {'id': 'adult', 'age_limit': None}}, DAY)[1] == expected
+def test_birthdays_without_category(birth, expected):
+    assert guest_age({'guest': {'birth_date': birth}}, DAY)[1] == expected
 
 
 @pytest.mark.parametrize('limit,expected', [(None, 'adults'), (2, 'infants'), (6, 'children'), (17, 'children')])
@@ -171,10 +171,9 @@ def test_web_query_is_preserved_in_reads_and_verified_write_response(monkeypatch
 
     def overview(day, **kwargs):
         calls.append((kwargs.get('include_options', False), kwargs.get('include_blocks', False)))
-        return original(day, include_blocks=kwargs.get('include_blocks', False))
+        return original(day, include_blocks=kwargs.get('include_blocks', False), verified_room=kwargs.get('verified_room'))
 
     provider.build_overview = overview
-    provider.update_room_status = lambda *args, **kwargs: None
     monkeypatch.setattr(route, '_client', lambda: provider)
     monkeypatch.setattr(route, 'enrich_overview', lambda db, overview: overview)
     app = FastAPI()
@@ -222,3 +221,21 @@ def test_reservation_read_expands_agency_in_same_request(monkeypatch):
     assert calls[0][0] == '/reservation'
     assert 'agency' in calls[0][1]['expand[]']
     assert calls[0][1]['filter[range_type]'] == 'intersect'
+
+
+@pytest.mark.parametrize("birth", ["invalid", "2040-01-01", "2025-01-01", None])
+def test_booking_category_wins_even_with_unusable_or_conflicting_birthday(birth):
+    adult = {"id": "adult", "age_limit": None}
+    guest = {"birth_date": birth, "guest_type": {"age_limit": 6}}
+    assert guest_age({"guest": guest, "guest_type": adult}, DAY)[1] == "adults"
+    assert guest_age({"guest": guest, "guest_type": {}}, DAY)[1] == "children"
+
+
+def test_only_surplus_unassigned_slots_are_ignored():
+    slots = [{"guest": {"id": "a"}, "guest_type": {"id": "adult", "age_limit": None}},
+             {"guest": None, "guest_type": {"age_limit": 6}}]
+    for persons, children in [(1, 0), (2, 1)]:
+        result = reservation_details({"persons": persons, "guest_list": slots}, DAY)
+        assert (result["adults"], result["children"], result["unknown_persons"]) == (1, children, 0)
+    slots[1]["guest"] = {"id": "b"}
+    assert reservation_details({"persons": 1, "guest_list": slots}, DAY)["adults"] is None

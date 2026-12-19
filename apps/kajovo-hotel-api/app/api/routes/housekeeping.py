@@ -65,16 +65,13 @@ def update_housekeeping_room_status(
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:resource, 0))"),
                 {"resource": f"housekeeping:room:{room_id}"},
             )
-        client.update_room_status(
+        verified = client.update_room_status(
             room_id,
             payload.status.value,
             note=payload.note,
             expected_status_key=payload.expected_status.value if payload.expected_status else None,
         )
-        if include_blocks:
-            overview = client.build_overview(service_date, include_options=include_options, include_blocks=True)
-        else:
-            overview = client.build_overview(service_date, include_options=True) if include_options else client.build_overview(service_date)
+        overview = client.verified_overview(verified, service_date, include_options, include_blocks)
         overview = enrich_overview(db, overview)
     except HousekeepingRoomStatusConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

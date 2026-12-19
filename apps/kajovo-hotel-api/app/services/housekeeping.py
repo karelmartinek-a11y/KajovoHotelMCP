@@ -3,7 +3,11 @@ from __future__ import annotations
 import gettext
 import re
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from threading import Lock
+from time import monotonic
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -130,6 +134,39 @@ def _reservation_room(reservation: dict[str, Any]) -> tuple[str, str] | None:
 def _is_option(reservation: dict[str, Any]) -> bool:
     status = reservation.get("reservation_status")
     return isinstance(status, dict) and str(status.get("name") or "").strip().casefold() == "opce"
+
+
+def _status_fields(raw_room: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    status = raw_room.get("room_status") if isinstance(raw_room.get("room_status"), dict) else None
+    status_name = str(status.get("name") or "").strip() if status else None
+    status_key = next((key for key, name in STATUS_NAMES.items() if name == status_name), None)
+    status_id = str((status or {}).get("id") or raw_room.get("room_status_id") or "").strip() or None
+    status_color = str(status.get("color") or "").strip() or None if status else None
+    is_clean = status_name in {STATUS_NAMES[key] for key in ("clean", "stay_no_linen", "stay_with_linen")}
+    return {
+        "housekeeping_status_id": status_id,
+        "housekeeping_status": status_name,
+        "housekeeping_status_key": status_key,
+        "ready_for_arrival": status_name == STATUS_NAMES["clean"],
+        "housekeeping_color": status_color,
+    }, is_clean
+
+
+# Only the latest single-hotel display projection, before DB enrichment.
+# Never used for GET, concurrency checks or verification of a write.
+@dataclass(frozen=True)
+class _DisplaySnapshot:
+    settings: Settings
+    day: date
+    today: date
+    options: bool
+    blocks: bool
+    started: float
+    rooms: list[dict[str, Any]]
+
+
+_snapshot_lock = Lock()
+_snapshot: _DisplaySnapshot | None = None
 
 
 class BetterHotelHousekeepingClient:
@@ -309,9 +346,31 @@ class BetterHotelHousekeepingClient:
                     'coverage': 'full' if start < day < end or start == end else 'right' if start == day else 'left'}
         return list(blocks.values())
 
-    def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False) -> dict[str, Any]:
+    def verified_overview(self, room: dict[str, Any], day: date, options: bool, blocks: bool) -> dict[str, Any]:
         today = current_hotel_date()
-        current_rooms = self.list_current_rooms()
+        with _snapshot_lock:
+            snapshot = _snapshot
+        if (snapshot and snapshot.settings is self.settings and snapshot.day == day
+                and snapshot.today == today and snapshot.options == options and snapshot.blocks == blocks
+                and monotonic() - snapshot.started < 60):
+            matches = [r for r in snapshot.rooms if r["room_id"] == room.get("room_id")]
+            if len(matches) == 1 and matches[0]["room_name"] == room.get("room_name"):
+                updated = deepcopy(matches[0])
+                fields, clean = _status_fields(room)
+                updated.update(fields)
+                if updated["occupancy_state"] == "departing":
+                    updated["operational_state"] = "checkout_pending_clean" if clean else "checkout_pending"
+                elif updated["occupancy_state"] == "free" and updated["checked_out"]:
+                    updated["operational_state"] = "checkout_departed_clean" if clean else "checkout_departed_dirty"
+                return {"date": day, "occupancy_date": today, "loaded_at": datetime.now(timezone.utc),
+                        "housekeeping_status_is_current": True, "rooms": [updated]}
+        return self.build_overview(day, include_options=options, include_blocks=blocks, verified_room=room)
+
+    def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False, verified_room: dict[str, Any] | None = None) -> dict[str, Any]:
+        global _snapshot
+        started = monotonic()
+        today = current_hotel_date()
+        current_rooms = [verified_room] if verified_room is not None else self.list_current_rooms()
         blocks = self.blocks_for_day(service_date) if include_blocks else []
         selected = self.reservations_for_day(service_date, include_options=True) if include_options else self.reservations_for_day(service_date)
         current = [item for item in selected if not _is_option(item)] if service_date == today else self.reservations_for_day(today)
@@ -322,12 +381,8 @@ class BetterHotelHousekeepingClient:
             room_number = _room_number(raw_room.get("room_name"))
             if not room_id or not room_number:
                 continue
-            status = raw_room.get("room_status") if isinstance(raw_room.get("room_status"), dict) else None
-            status_name = str(status.get("name") or "").strip() if status else None
-            status_key = next((key for key, name in STATUS_NAMES.items() if name == status_name), None)
-            status_id = str(status.get("id") or raw_room.get("room_status_id") or "").strip() or None if status else str(raw_room.get("room_status_id") or "").strip() or None
-            status_color = str(status.get("color") or "").strip() or None if status else None
-            is_clean = status_name in {STATUS_NAMES[key] for key in ("clean", "stay_no_linen", "stay_with_linen")}
+            status_fields, is_clean = _status_fields(raw_room)
+
             def in_room(item: dict[str, Any]) -> bool:
                 room = _reservation_room(item)
                 return room is not None and room[0] == room_id
@@ -361,11 +416,7 @@ class BetterHotelHousekeepingClient:
                     "room_number": room_number,
                     "room_name": str(raw_room.get("room_name") or room_number),
                     "floor": _floor_for_room(room_number),
-                    "housekeeping_status_id": status_id,
-                    "housekeeping_status": status_name,
-                    "housekeeping_status_key": status_key,
-                    "ready_for_arrival": status_name == STATUS_NAMES["clean"],
-                    "housekeeping_color": status_color,
+                    **status_fields,
                     "operational_state": operational_state,
                     "occupancy_state": occupancy_state,
                     "departures": [_stay_read(item, service_date) for item in departures],
@@ -381,6 +432,11 @@ class BetterHotelHousekeepingClient:
                     "persons": int(reservation.get("persons") or 0) if reservation else 0,
                 }
             )
+        if verified_room is None:
+            snapshot = _DisplaySnapshot(self.settings, service_date, today, include_options, include_blocks, started, deepcopy(output_rooms))
+            with _snapshot_lock:
+                if _snapshot is None or started >= _snapshot.started:
+                    _snapshot = snapshot
         output_rooms.sort(key=lambda room: int(room["room_number"]))
         return {
             "date": service_date,

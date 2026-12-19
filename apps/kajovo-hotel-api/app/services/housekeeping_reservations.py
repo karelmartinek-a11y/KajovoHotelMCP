@@ -26,25 +26,25 @@ def country_code(entity: Any) -> str | None:
 def guest_age(item: dict[str, Any], day: date) -> tuple[int | None, str]:
     guest = item.get("guest")
     birth = guest.get("birth_date") if isinstance(guest, dict) else None
+    age = None
     if birth:
         try:
             birthday = date.fromisoformat(str(birth))
-            age = day.year - birthday.year - ((day.month, day.day) < (birthday.month, birthday.day))
-            if age < 0:
-                return None, "unknown"
-            return age, "infants" if age < 2 else "children" if age < 18 else "adults"
-        except (ValueError, TypeError):
-            return None, "unknown"
-    category = item.get("guest_type")
-    if not isinstance(category, dict) and isinstance(guest, dict):
-        category = guest.get("guest_type")
-    if isinstance(category, dict) and "age_limit" in category:
+            if birthday <= day:
+                age = day.year - birthday.year - ((day.month, day.day) < (birthday.month, birthday.day))
+        except ValueError:
+            pass
+    for category in (item.get("guest_type"), guest.get("guest_type") if isinstance(guest, dict) else None):
+        if not isinstance(category, dict) or "age_limit" not in category:
+            continue
         limit = category["age_limit"]
         if limit is None and category.get("id"):
-            return None, "adults"
+            return age, "adults"
         if isinstance(limit, (int, float)) and not isinstance(limit, bool) and limit >= 0:
-            return None, "infants" if limit <= 2 else "children" if limit < 18 else "adults"
-    return None, "unknown"
+            return age, "infants" if limit <= 2 else "children" if limit < 18 else "adults"
+    if age is None:
+        return None, "unknown"
+    return age, "infants" if age < 2 else "children" if age < 18 else "adults"
 
 
 def _time(value: Any) -> str | None:
@@ -93,6 +93,11 @@ def _charges(reservation: dict[str, Any]) -> dict[str, Any]:
 
 def reservation_details(reservation: dict[str, Any], day: date) -> dict[str, Any]:
     slots = sorted((item for item in reservation.get("guest_list") or [] if isinstance(item, dict)), key=lambda item: int(item.get("position") or 0))
+    persons = max(0, int(reservation.get("persons") or 0))
+    if len(slots) > persons:
+        assigned = [item for item in slots if item.get("guest")]
+        if len(assigned) == persons:
+            slots = assigned
     main = reservation.get("main_guest")
     if not isinstance(main, dict):
         expanded = reservation.get("guest")
@@ -108,7 +113,6 @@ def reservation_details(reservation: dict[str, Any], day: date) -> dict[str, Any
         age, group = guest_age(item, day)
         counts[group] += 1
         guests.append({"name": person_name(item.get("guest")), "country_code": country_code(item.get("guest")), "age": age, "age_group": group})
-    persons = max(0, int(reservation.get("persons") or 0))
     unknown = counts["unknown"] + abs(persons - len(slots))
     complete = unknown == 0 and len(slots) == persons
     status = reservation.get("reservation_status") or reservation.get("status")

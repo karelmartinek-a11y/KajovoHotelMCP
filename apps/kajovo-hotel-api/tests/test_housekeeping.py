@@ -346,3 +346,22 @@ def test_invalid_block_is_an_error_not_an_empty_room(monkeypatch, changes):
     monkeypatch.setattr(client, '_list_pages', lambda *_: [block])
     with pytest.raises(BetterHotelHousekeepingError, match='blokaci'):
         client.build_overview(date(2026, 9, 17), include_blocks=True)
+
+
+def test_verified_response_reuses_only_display_context(monkeypatch):
+    client = FakeHousekeepingClient()
+    day = date(2026, 9, 17)
+    overview = client.build_overview(day)
+    overview["rooms"][0]["departures"].clear()
+    verified = client.update_room_status("room-101", "clean", expected_status_key="dirty")
+    monkeypatch.setattr(client, "list_current_rooms", lambda: pytest.fail("redundant room read"))
+    calls = []
+    original = client.reservations_for_day
+    monkeypatch.setattr(client, "reservations_for_day", lambda d: calls.append(d) or original(d))
+    room, = client.verified_overview(verified, day, False, False)["rooms"]
+    assert room["ready_for_arrival"] and room["housekeeping_status_key"] == "clean"
+    assert room["departures"] and room["operational_state"] == "checkout_departed_clean"
+    assert calls == []
+    monkeypatch.setattr("app.services.housekeeping.monotonic", lambda: float("inf"))
+    assert client.verified_overview(verified, day, False, False)["rooms"] == [room]
+    assert calls == [day]
