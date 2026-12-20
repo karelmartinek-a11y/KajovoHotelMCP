@@ -168,3 +168,53 @@ def test_report_migration_preserves_source_rows_and_photo_metadata():
             )
     finally:
         engine.dispose()
+
+
+def test_reception_does_not_follow_local_role_or_other_hotel_modules():
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.api.routes.recepce import require_reception
+    from app.security.web_access import path_module
+
+    assert path_module("api/v1/recepce/rooms") == "recepce"
+    state = SimpleNamespace(cml_web_claims={"sub": "user:1", "role": "member"},
+                            _kajovo_auth_session={"roles": ["recepce"], "cml_permissions": ["housekeeping:read"]})
+    request = SimpleNamespace(state=state)
+    with pytest.raises(HTTPException):
+        require_reception(request)
+    state._kajovo_auth_session["cml_permissions"] = ["recepce:read"]
+    require_reception(request)
+    state.cml_web_claims = None
+    with pytest.raises(HTTPException):
+        require_reception(request)
+
+
+def test_reception_http_routes_require_signed_context(monkeypatch):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+    from app.api.routes import recepce
+
+    app = FastAPI()
+    app.include_router(recepce.router)
+    app.dependency_overrides[recepce.get_db] = lambda: None
+    permissions = []
+
+    @app.middleware("http")
+    async def signed_context(request: Request, call_next):
+        if permissions:
+            request.state.cml_web_claims = {"sub": "user:1", "role": "member"}
+            request.state._kajovo_auth_session = {"cml_permissions": permissions}
+        return await call_next(request)
+
+    monkeypatch.setattr(recepce, "list_breakfast_orders", lambda *args: [])
+    monkeypatch.setattr(recepce, "list_lost_found_items", lambda *args: [])
+    Client = TestClient(app)
+    for endpoint in ("rooms", "finds", "breakfast"):
+        assert Client.get("/api/v1/recepce/" + endpoint).status_code == 403
+    permissions.append("housekeeping:read")
+    assert Client.get("/api/v1/recepce/breakfast").status_code == 403
+    permissions.append("recepce:read")
+    assert Client.get("/api/v1/recepce/breakfast").json() == []
+    assert Client.get("/api/v1/recepce/finds").json() == []
+    permissions.remove("recepce:read")
+    assert Client.get("/api/v1/recepce/finds").status_code == 403

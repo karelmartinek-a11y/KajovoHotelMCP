@@ -20,6 +20,7 @@ from app.api.routes.breakfast_whatsapp import router as breakfast_whatsapp_route
 from app.api.routes.device import router as device_router
 from app.api.routes.health import router as health_router
 from app.api.routes.housekeeping import router as housekeeping_router
+from app.api.routes.recepce import router as recepce_router
 from app.api.routes.egg_orders import router as egg_orders_router
 from app.api.routes.inventory import router as inventory_router
 from app.api.routes.issues import router as issues_router
@@ -149,6 +150,7 @@ def create_app() -> FastAPI:
     app.include_router(breakfast_router)
     app.include_router(breakfast_whatsapp_router)
     app.include_router(housekeeping_router)
+    app.include_router(recepce_router)
     app.include_router(device_router)
     app.include_router(lost_found_router)
     app.include_router(issues_router)

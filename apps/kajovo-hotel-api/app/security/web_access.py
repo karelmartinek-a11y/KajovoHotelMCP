@@ -4,6 +4,7 @@ from app.db.warehouse import Warehouse
 from app.security.cml_assertion import AssertionDenied
 
 MODULES = {
+    "hotel.recepce": "recepce",
     "hotel.rooms": "housekeeping",
     "hotel.breakfast": "breakfast",
     "hotel.lostfound": "lost_found",
@@ -14,6 +15,7 @@ MODULES = {
 WAREHOUSE_MODULES = {warehouse.value: f"inventory_{warehouse.value}" for warehouse in Warehouse}
 LEGACY_WAREHOUSE_GRANT = "hotel.inventory"
 PATH_MODULES = {
+    "recepce": "recepce",
     "housekeeping": "housekeeping",
     "breakfast": "breakfast",
     "lost-found": "lost_found",
