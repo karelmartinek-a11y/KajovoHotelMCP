@@ -1218,3 +1218,61 @@ def test_reception_machine_binding(hotel_mcp_app, monkeypatch, tmp_path):
             assert (await http.post("/mcp", json={})).status_code == 401
 
     asyncio.run(run())
+
+
+def test_reception_scoped_writes_and_receipt(hotel_mcp_app, monkeypatch, tmp_path):
+    import secrets
+
+    from app.security import reception_grant as grant
+
+    app, _, factory = hotel_mcp_app
+    with factory.begin() as db:
+        order = db.get(BreakfastOrder, 1)
+        order.source_key = f"{DAY}|stay"
+        order.reservation_details_json = json.dumps({"stay": {"diners": [
+            {"id": "a", "name": "First"}, {"id": "b", "name": "Second"}]}})
+    secret = secrets.token_urlsafe(32)
+    digest = tmp_path / "digest"
+    digest.write_text(hashlib.sha256(f"{grant.CLIENT}:{secret}".encode()).hexdigest())
+    monkeypatch.setattr(grant, "DIGEST", digest)
+    monkeypatch.setattr("app.api.routes.recepce.today", lambda: DAY - timedelta(days=1))
+
+    async def run():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN) as http,
+        ):
+            subject = "user:" + str(uuid.uuid4())
+            fields = dict(resource=RESOURCE, grant_type="client_credentials", scope=grant.EDIT)
+            result = await http.post(ISSUER + "/token", data=fields, auth=(grant.CLIENT, secret))
+            assert result.status_code == 200
+            http.headers["Authorization"] = "Bearer " + result.json()["access_token"]
+            async with (
+                streamable_http_client(RESOURCE, http_client=http) as (read, write, *_),
+                ClientSession(read, write) as sdk,
+            ):
+                await sdk.initialize()
+                assert {t.name for t in (await sdk.list_tools()).tools} == {
+                    "reception_contact", "reception_diet", "reception_receipt"}
+                assert (await sdk.call_tool("reception_panel", {"section": "rooms"})).isError
+                for kind in ("contact", "diet"):
+                    oid = str(uuid.uuid4())
+                    data = (dict(item_id=1, contact=dict(operation_id=oid, outcome="fixture"))
+                            if kind == "contact" else dict(order_id=1, selection=dict(
+                                operation_id=oid, reservation_id="stay", guest_id="a", revision=0,
+                                lactose=True, gluten=False, pork=True)))
+                    for _ in range(2):
+                        saved = await sdk.call_tool("reception_" + kind, dict(subject=subject, **data))
+                        assert not saved.isError, saved.content
+                    query = dict(subject=subject, kind=kind, operation_id=oid)
+                    readback = await sdk.call_tool("reception_receipt", query)
+                    assert readback.structuredContent["confirmed"]
+                    assert readback.structuredContent["operation_id"] == oid
+                    query["subject"] = "user:" + str(uuid.uuid4())
+                    assert (await sdk.call_tool("reception_receipt", query)).structuredContent == {"confirmed": False}
+                    if kind == "contact":
+                        data["contact"]["outcome"] = "changed"
+                    else:
+                        data["selection"]["gluten"] = True
+                    assert (await sdk.call_tool("reception_" + kind, dict(subject=subject, **data))).isError
+    asyncio.run(run())

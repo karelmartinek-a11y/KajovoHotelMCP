@@ -9,6 +9,8 @@ from starlette.responses import JSONResponse
 
 CLIENT = "kajovorecepce"
 SCOPE = "reception:panel"
+EDIT = "reception:record"
+SCOPES = (SCOPE, EDIT)
 DIGEST = Path("/run/reception-client.sha256")
 
 
@@ -33,8 +35,9 @@ async def issue(request, fields, provider, resource):
             or not hmac.compare_digest(hashlib.sha256(auth).hexdigest(), expected)):
         return JSONResponse({"error": "invalid_client"}, status_code=401,
                             headers={**headers, "WWW-Authenticate": "Basic"})
-    if fields != {"resource": [resource], "grant_type": ["client_credentials"], "scope": [SCOPE]}:
+    scope = fields.get("scope", [""])[0]
+    if scope not in SCOPES or fields != {"resource": [resource], "grant_type": ["client_credentials"], "scope": [scope]}:
         return JSONResponse({"error": "invalid_request"}, status_code=400, headers=headers)
-    token = await run_in_threadpool(provider.issue_reception_token, expected)
+    token = await run_in_threadpool(provider.issue_reception_token, expected, scope)
     return JSONResponse({"access_token": token, "token_type": "Bearer", "expires_in": 300,
-                         "scope": SCOPE}, headers=headers)
+                         "scope": scope}, headers=headers)

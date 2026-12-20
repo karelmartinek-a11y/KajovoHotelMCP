@@ -176,7 +176,10 @@ class Contact(BaseModel):
 
 @router.post("/finds/{item_id}/contact")
 def record_contact(item_id: int, payload: Contact, request: Request, db: Session = Depends(get_db)):
-    subject = request.state.cml_web_claims["sub"]
+    return save_contact(item_id, payload, request.state.cml_web_claims["sub"], db)
+
+
+def save_contact(item_id: int, payload: Contact, subject: str, db: Session):
     item = db.get(LostFoundItem, item_id, with_for_update=True)
     if not item or item.item_type != "found":
         raise HTTPException(404, "Nález neexistuje.")

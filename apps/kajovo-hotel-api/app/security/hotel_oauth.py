@@ -294,10 +294,14 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
                 "resource": RESOURCE, "subject": OWNER,
             })
 
-    def issue_reception_token(self, binding: str) -> str:
+    def issue_reception_token(self, binding: str, scope: str) -> str:
         from sqlalchemy import delete
 
-        from app.security.reception_grant import CLIENT, SCOPE
+        from app.security.reception_grant import CLIENT
+        from app.security.reception_grant import SCOPES as RECEPTION_SCOPES
+
+        if scope not in RECEPTION_SCOPES:
+            raise ValueError("invalid_scope")
 
         with self.sessions() as db, db.begin():
             if db.get_bind().dialect.name == "sqlite":
@@ -313,17 +317,18 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
                 HotelOAuthGrant.client_id == CLIENT, HotelOAuthGrant.expires_at <= int(time.time())
             ))
             return _put(db, "access", secrets.token_urlsafe(32), 300, {
-                "client_id": CLIENT, "scopes": [SCOPE], "binding": binding,
+                "client_id": CLIENT, "scopes": [scope], "binding": binding,
                 "resource": RESOURCE, "subject": CLIENT,
             })
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         values = await run_in_threadpool(self._load, "access", token)
-        from app.security.reception_grant import CLIENT, SCOPE, binding
+        from app.security.reception_grant import CLIENT, binding
+        from app.security.reception_grant import SCOPES as RECEPTION_SCOPES
 
         if values and values["client_id"] == CLIENT:
             digest = values.pop("binding", None)
-            if (not digest or digest != binding() or values["scopes"] != [SCOPE]
+            if (not digest or digest != binding() or values["scopes"] not in ([s] for s in RECEPTION_SCOPES)
                     or values["subject"] != CLIENT):
                 return None
         return (

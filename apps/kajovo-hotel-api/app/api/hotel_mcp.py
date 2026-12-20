@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal, TypeVar, cast
 
 from fastapi import HTTPException
@@ -30,7 +30,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app.api.routes import breakfast, egg_orders, inventory, issues
+from app.api.routes import breakfast, egg_orders, inventory, issues, recepce
 from app.api.schemas import (
     BreakfastDietUpdate,
     BreakfastOrderCreate,
@@ -212,6 +212,8 @@ def _strip_schema_titles(value: Any) -> Any:
 
 
 def _available(name: str, actor: Principal) -> bool:
+    if name in {"reception_contact", "reception_diet", "reception_receipt"}:
+        return reception_grant.EDIT in actor.permissions
     if name == "reception_panel":
         return reception_grant.SCOPE in actor.permissions
     if name == "hotel_operation_get":
@@ -305,7 +307,7 @@ class HotelMCP:
             if request.method == "POST":
                 form = await request.form()
                 if "client_credentials" in form.getlist("grant_type"):
-                    if form.getlist("scope") == [reception_grant.SCOPE]:
+                    if form.get("scope") in reception_grant.SCOPES:
                         return await reception_grant.issue(
                             request, {k: form.getlist(k) for k in form}, self.provider, RESOURCE
                         )
@@ -407,11 +409,11 @@ class HotelMCP:
                 and authenticated.resource == RESOURCE
                 and authenticated.client_id == reception_grant.CLIENT
                 and authenticated.subject == reception_grant.CLIENT
-                and authenticated.scopes == [reception_grant.SCOPE]
+                and authenticated.scopes in ([s] for s in reception_grant.SCOPES)
             ):
                 actor = Principal(
                     key=reception_grant.CLIENT,
-                    permissions=frozenset({reception_grant.SCOPE}),
+                    permissions=frozenset(authenticated.scopes),
                     session={"actor_type": "service"},
                     oauth_digest=access_digest(authenticated),
                 )
@@ -469,10 +471,57 @@ class HotelMCP:
                 raise ToolError(str(error.detail)) from None
 
     def _register(self) -> None:
+        def acting(subject: str) -> str:
+            from uuid import UUID
+
+            if subject == OWNER:
+                return subject
+            if subject.startswith("user:") and str(UUID(subject[5:])) == subject[5:]:
+                return subject
+            raise ToolError("reception_actor_invalid")
+
+        @self.server.tool(annotations=CREATE)
+        async def reception_contact(subject: str, item_id: int, contact: recepce.Contact) -> dict[str, Any]:
+            """Zaznamenej pokus recepčního o kontakt. Nález nevracej a nikoho nekontaktuj."""
+            return await run_in_threadpool(
+                self._read, reception_grant.EDIT,
+                lambda db: recepce.save_contact(item_id, contact, acting(subject), db),
+            )
+
+        @self.server.tool(annotations=CHANGE)
+        async def reception_diet(subject: str, order_id: int, selection: recepce.Selection) -> dict[str, Any]:
+            """Změň dietu jednoho hosta od zítřka do konce stejného pobytu."""
+            return await run_in_threadpool(
+                self._read, reception_grant.EDIT,
+                lambda db: recepce.set_diet(
+                    db, order_id, selection, acting(subject), recepce.today() + timedelta(days=1)
+                ),
+            )
+
+        @self.server.tool(annotations=READ)
+        async def reception_receipt(subject: str, operation_id: UUID4, kind: Literal["contact", "diet"]) -> dict[str, Any]:
+            """Ověř uložení konkrétního výsledku recepčního bez opakování zápisu."""
+            def load(db: Session) -> dict[str, Any]:
+                from sqlalchemy import select
+
+                from app.db.models import GuestBreakfastDiet, ReceptionContact
+
+                model = ReceptionContact if kind == "contact" else GuestBreakfastDiet
+                entry = db.scalar(select(model).filter_by(operation_id=str(operation_id)))
+                if not entry or (entry.subject if kind == "contact" else entry.actor) != acting(subject):
+                    return {"confirmed": False}
+                common = dict(confirmed=True, operation_id=str(operation_id), kind=kind)
+                if kind == "contact":
+                    return dict(common, id=entry.item_id, recorded_at=entry.contacted_at, outcome=entry.outcome)
+                return dict(common, reservation_id=entry.reservation_id, guest_id=entry.guest_id,
+                            revision=entry.revision, effective=entry.effective, lactose=entry.lactose,
+                            gluten=entry.gluten, pork=entry.pork)
+
+            return await run_in_threadpool(self._read, reception_grant.EDIT, load)
+
         @self.server.tool(annotations=READ)
         async def reception_panel(section: Literal["rooms", "breakfast", "finds"]) -> dict[str, Any]:
             """Přehled recepce pro dnešek. Snídaně jsou na zítřek, nálezy bez kontaktu."""
-            from app.api.routes import recepce
 
             actor = principal.get()
             if actor is None or reception_grant.SCOPE not in actor.permissions:
