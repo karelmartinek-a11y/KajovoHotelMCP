@@ -1,10 +1,11 @@
 """Scoped housekeeping projections using the Hotel room and stay source."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
@@ -20,6 +21,7 @@ from app.api.schemas import (
     ReservationAmenityUpdate,
     ReservationRequirementConfirm,
 )
+from app.db.models import ReceptionRoomChange
 
 
 class Snapshot(BaseModel):
@@ -35,6 +37,7 @@ class RoomSummary(BaseModel):
     room_name: str
     floor: str
     housekeeping_status_key: HousekeepingRoomStatus | None
+    status_entered_at: datetime | None = None
     ready_for_arrival: bool
     operational_state: HousekeepingOperationalState
     occupancy_state: Literal["departing", "arrived", "staying", "free"]
@@ -85,9 +88,20 @@ def _summary(row: dict) -> RoomSummary:
 
 
 def _overview(db: Session, day: date) -> dict:
-    return housekeeping.get_housekeeping_rooms(
+    view = housekeeping.get_housekeeping_rooms(
         day, include_options=True, include_blocks=True, db=db
     )
+    changes = {r.room_id: r for r in db.scalars(select(ReceptionRoomChange))}
+    rows = []
+    for room in view["rooms"]:
+        change = changes.get(room["room_id"])
+        stamp = None
+        if change and change.status_key == room.get("housekeeping_status_key"):
+            stamp = change.entered_at
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+        rows.append(dict(room, status_entered_at=stamp))
+    return dict(view, rooms=rows)
 
 
 def list_rooms(

@@ -204,6 +204,10 @@ export type BusyOrder = {
   "id": string;
   "state"?: string;
 };
+export type Contact = {
+  "operation_id": string;
+  "outcome": string;
+};
 export type DeviceChallengeRequest = {
   "device_id": string;
   "device_secret": string;
@@ -684,8 +688,22 @@ export type ReservationTagRead = {
   "id": string;
   "name"?: string | null;
 };
+export type RoomService = {
+  "reservation_id": string;
+  "room": string;
+  "service": "linen" | "clean" | "laundry" | "kettle" | "dog" | "cot";
+};
 export type SelectRoleRequest = {
   "role": string;
+};
+export type Selection = {
+  "gluten": boolean;
+  "guest_id": string;
+  "lactose": boolean;
+  "operation_id": string;
+  "pork": boolean;
+  "reservation_id": string;
+  "revision": number;
 };
 export type SmtpOperationalStatusRead = {
   "can_send_real_email": boolean;
@@ -1034,6 +1052,27 @@ export const apiClient = {
   },
   async getLostFoundPhotoApiV1LostFoundItemIdPhotosPhotoIdKindGet(item_id: number, photo_id: number, kind: string, query: { "download"?: boolean; }): Promise<unknown> {
     return request<unknown>('GET', `/api/v1/lost-found/${item_id}/photos/${photo_id}/${kind}`, query, undefined);
+  },
+  async breakfastApiV1RecepceBreakfastGet(): Promise<unknown> {
+    return request<unknown>('GET', `/api/v1/recepce/breakfast`, undefined, undefined);
+  },
+  async guestDietApiV1RecepceBreakfastOrderIdDietPost(order_id: number, body: Selection): Promise<unknown> {
+    return request<unknown>('POST', `/api/v1/recepce/breakfast/${order_id}/diet`, undefined, body);
+  },
+  async findsApiV1RecepceFindsGet(): Promise<unknown> {
+    return request<unknown>('GET', `/api/v1/recepce/finds`, undefined, undefined);
+  },
+  async recordContactApiV1RecepceFindsItemIdContactPost(item_id: number, body: Contact): Promise<unknown> {
+    return request<unknown>('POST', `/api/v1/recepce/finds/${item_id}/contact`, undefined, body);
+  },
+  async overviewApiV1RecepceOverviewGet(): Promise<unknown> {
+    return request<unknown>('GET', `/api/v1/recepce/overview`, undefined, undefined);
+  },
+  async roomsApiV1RecepceRoomsGet(): Promise<unknown> {
+    return request<unknown>('GET', `/api/v1/recepce/rooms`, undefined, undefined);
+  },
+  async serviceContextApiV1RecepceServicePost(body: RoomService): Promise<unknown> {
+    return request<unknown>('POST', `/api/v1/recepce/service`, undefined, body);
   },
   async listUsersApiV1UsersGet(): Promise<Array<PortalUserRead>> {
     return request<Array<PortalUserRead>>('GET', `/api/v1/users`, undefined, undefined);

@@ -451,6 +451,10 @@ def export_breakfast_daily_pdf(
         )
     ))
 
+    from app.services.breakfast.people import people
+
+    for order in orders:
+        order.diners = people(db, order)
     pdf_bytes = build_breakfast_schedule_pdf(orders, service_date=service_date, locale=preferred_locale_for_session(request, db))
     filename = f"breakfast-{service_date.isoformat()}.pdf"
     return StreamingResponse(

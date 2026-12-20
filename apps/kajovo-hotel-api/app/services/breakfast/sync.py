@@ -305,6 +305,12 @@ class BetterHotelBreakfastClient:
                     "arrival": arrival, "departure": departure,
                     "guest_name": "; ".join(dict.fromkeys(breakfast_guest_names))[:255] or None,
                     "company_name": company_name,
+                    "diners": [
+                        {"id": str((g.get("guest") or {}).get("id") or "")
+                         if isinstance(g.get("guest"), dict) else "",
+                         "name": _extract_guest_name(g)}
+                        for g in breakfast_guest_items
+                    ],
                     "breakfast_adults": age_counts["adults"],
                     "breakfast_children_0_2": age_counts["children_0_2"],
                     "breakfast_children_3_17": age_counts["children_3_17"],

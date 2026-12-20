@@ -179,11 +179,13 @@ def test_web_query_is_preserved_in_reads_and_verified_write_response(monkeypatch
     app = FastAPI()
     app.add_api_route('/rooms', route.get_housekeeping_rooms, methods=['GET'])
     app.add_api_route('/rooms/{room_id}', route.update_housekeeping_room_status, methods=['PATCH'])
-    app.dependency_overrides[get_db] = lambda: SimpleNamespace(bind=None)
+    changes = []
+    app.dependency_overrides[get_db] = lambda: SimpleNamespace(bind=None, merge=changes.append, commit=lambda: None)
     path = '/rooms' if method == 'GET' else '/rooms/room-101'
     query = '?date=2026-09-17' + ('&include_options=true' if include_options else '') + ('&include_blocks=true' if include_blocks else '')
     response = TestClient(app).request(method, path + query, **({'json': {'status': 'clean', 'expected_status': 'dirty'}} if method == 'PATCH' else {}))
     assert response.status_code == 200
+    assert [row.status_key for row in changes] == (['clean'] if method == 'PATCH' else [])
     assert calls == [(include_options, include_blocks)]
     body = response.json()
     room = body['rooms'][0] if method == 'GET' else body

@@ -1295,6 +1295,28 @@
         "title": "BusyOrder",
         "type": "object"
       },
+      "Contact": {
+        "additionalProperties": false,
+        "properties": {
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "outcome": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "outcome"
+        ],
+        "title": "Contact",
+        "type": "object"
+      },
       "DeviceChallengeRequest": {
         "properties": {
           "device_id": {
@@ -4866,6 +4888,42 @@
         "title": "ReservationTagRead",
         "type": "object"
       },
+      "RoomService": {
+        "additionalProperties": false,
+        "properties": {
+          "reservation_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Reservation Id",
+            "type": "string"
+          },
+          "room": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Room",
+            "type": "string"
+          },
+          "service": {
+            "enum": [
+              "linen",
+              "clean",
+              "laundry",
+              "kettle",
+              "dog",
+              "cot"
+            ],
+            "title": "Service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservation_id",
+          "room",
+          "service"
+        ],
+        "title": "RoomService",
+        "type": "object"
+      },
       "SelectRoleRequest": {
         "properties": {
           "role": {
@@ -4879,6 +4937,56 @@
           "role"
         ],
         "title": "SelectRoleRequest",
+        "type": "object"
+      },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "gluten": {
+            "title": "Gluten",
+            "type": "boolean"
+          },
+          "guest_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Guest Id",
+            "type": "string"
+          },
+          "lactose": {
+            "title": "Lactose",
+            "type": "boolean"
+          },
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "pork": {
+            "title": "Pork",
+            "type": "boolean"
+          },
+          "reservation_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Reservation Id",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "operation_id",
+          "reservation_id",
+          "guest_id",
+          "revision",
+          "lactose",
+          "gluten",
+          "pork"
+        ],
+        "title": "Selection",
         "type": "object"
       },
       "SmtpOperationalStatusRead": {
@@ -5198,7 +5306,7 @@
   },
   "info": {
     "title": "K\u00e1jovo Hotel API",
-    "version": "0.1.2"
+    "version": "0.1.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9082,6 +9190,201 @@
         "tags": [
           "lost-found"
         ]
+      }
+    },
+    "/api/v1/recepce/breakfast": {
+      "get": {
+        "operationId": "breakfast_api_v1_recepce_breakfast_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Breakfast"
+      }
+    },
+    "/api/v1/recepce/breakfast/{order_id}/diet": {
+      "post": {
+        "operationId": "guest_diet_api_v1_recepce_breakfast__order_id__diet_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Guest Diet"
+      }
+    },
+    "/api/v1/recepce/finds": {
+      "get": {
+        "operationId": "finds_api_v1_recepce_finds_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Finds"
+      }
+    },
+    "/api/v1/recepce/finds/{item_id}/contact": {
+      "post": {
+        "operationId": "record_contact_api_v1_recepce_finds__item_id__contact_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Contact"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Contact"
+      }
+    },
+    "/api/v1/recepce/overview": {
+      "get": {
+        "operationId": "overview_api_v1_recepce_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Overview"
+      }
+    },
+    "/api/v1/recepce/rooms": {
+      "get": {
+        "operationId": "rooms_api_v1_recepce_rooms_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Rooms"
+      }
+    },
+    "/api/v1/recepce/service": {
+      "post": {
+        "description": "Revalidate the selected stay. CML owns delivery and identity links.",
+        "operationId": "service_context_api_v1_recepce_service_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoomService"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Service Context"
       }
     },
     "/api/v1/users": {

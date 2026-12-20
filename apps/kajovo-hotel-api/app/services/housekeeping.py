@@ -272,6 +272,7 @@ class BetterHotelHousekeepingClient:
             raise HousekeepingRoomStatusConflict("Stav pokoje se mezitím změnil. Obnovte přehled a zkuste to znovu.")
         if current_status_id == status_id:
             return room_matches[0]
+        entered_at = datetime.now(timezone.utc)
         payload = self._request_json(
             f"/room-current-status/{room_id}",
             method="PATCH",
@@ -290,7 +291,7 @@ class BetterHotelHousekeepingClient:
             current_status_id = str(current_status.get("id") or current_status_id).strip()
         if current_status_id != status_id:
             raise BetterHotelHousekeepingError("Ověření změny stavu pokoje v Better Hotel selhalo.")
-        return room_matches[0]
+        return {**room_matches[0], "_verified_change_at": entered_at}
 
     def reservations_for_day(self, day: date, *, include_options: bool = False) -> list[dict[str, Any]]:
         records: dict[str, dict[str, Any]] = {}

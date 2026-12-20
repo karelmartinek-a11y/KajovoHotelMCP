@@ -16,6 +16,7 @@ from app.api.schemas import (
 )
 from app.config import get_settings
 from app.db.session import get_db
+from app.db.models import ReceptionRoomChange
 from app.security.rbac import module_access_dependency
 from app.services.housekeeping import (
     BetterHotelHousekeepingClient,
@@ -71,6 +72,10 @@ def update_housekeeping_room_status(
             note=payload.note,
             expected_status_key=payload.expected_status.value if payload.expected_status else None,
         )
+        changed_at = verified.pop("_verified_change_at", None)
+        if changed_at is not None:
+            db.merge(ReceptionRoomChange(room_id=room_id, status_key=payload.status.value, entered_at=changed_at))
+            db.commit()
         overview = client.verified_overview(verified, service_date, include_options, include_blocks)
         overview = enrich_overview(db, overview)
     except HousekeepingRoomStatusConflict as exc:

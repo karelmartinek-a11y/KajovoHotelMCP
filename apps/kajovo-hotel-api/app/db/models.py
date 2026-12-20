@@ -1199,3 +1199,33 @@ class InventoryEggOrder(Base):
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     state: Mapped[str] = mapped_column(String(16), nullable=False)
     mail_operation: Mapped[str | None] = mapped_column(String(36))
+
+
+class ReceptionRoomChange(Base):
+    __tablename__ = "reception_room_change"
+    room_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    status_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReceptionContact(Base):
+    __tablename__ = "reception_contact"
+    item_id: Mapped[int] = mapped_column(Integer, ForeignKey("lost_found_items.id"), primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False)
+    subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(1000), nullable=False)
+    contacted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GuestBreakfastDiet(Base):
+    __tablename__ = "guest_breakfast_diet"
+    reservation_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    guest_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    operation_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    effective: Mapped[date] = mapped_column(Date, nullable=False)
+    lactose: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    gluten: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    pork: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    actor: Mapped[str] = mapped_column(String(128), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
