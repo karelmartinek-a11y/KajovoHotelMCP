@@ -108,6 +108,10 @@ def breakfast(db: Session = Depends(get_db)):
 @router.get("/finds")
 def finds(request: Request, db: Session = Depends(get_db)):
     items = list_lost_found_items(request, LostFoundItemType.FOUND, LostFoundStatus.NEW, None, db)
+    return uncontacted(db, items)
+
+
+def uncontacted(db: Session, items: list[LostFoundItem]):
     if not items:
         return []
     resolved = set(

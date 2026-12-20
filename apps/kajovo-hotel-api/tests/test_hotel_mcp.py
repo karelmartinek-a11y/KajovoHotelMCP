@@ -1173,3 +1173,48 @@ def test_egg_order_mcp_reuses_pending_mail_receipt_and_exact_repeat_confirmation
             assert calls[-1] == ("send", repeat)
 
     asyncio.run(run())
+
+
+def test_reception_machine_binding(hotel_mcp_app, monkeypatch, tmp_path):
+    import secrets
+
+    from app.security import reception_grant as grant
+
+    app, _, _ = hotel_mcp_app
+    secret = secrets.token_urlsafe(32)
+    digest = tmp_path / "digest"
+    digest.write_text(hashlib.sha256(f"{grant.CLIENT}:{secret}".encode()).hexdigest())
+    monkeypatch.setattr(grant, "DIGEST", digest)
+    monkeypatch.setattr("app.api.routes.recepce.today", lambda: DAY - timedelta(days=1))
+
+    async def run():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN) as http,
+        ):
+            fields = dict(resource=RESOURCE, grant_type="client_credentials", scope=grant.SCOPE)
+            auth = (grant.CLIENT, secret)
+            url = ISSUER + "/token"
+            assert (await http.post(url, data=fields, auth=(grant.CLIENT, "bad"))).status_code == 401
+            assert (await http.post(url, data=dict(fields, resource=CML), auth=auth)).status_code == 400
+            result = await http.post(url, data=fields, auth=auth)
+            assert result.status_code == 200
+            assert result.json()["expires_in"] == 300
+            http.headers["Authorization"] = "Bearer " + result.json()["access_token"]
+            async with (
+                streamable_http_client(RESOURCE, http_client=http) as (read, write, *_),
+                ClientSession(read, write) as sdk,
+            ):
+                await sdk.initialize()
+                assert [t.name for t in (await sdk.list_tools()).tools] == ["reception_panel"]
+                assert (await sdk.call_tool("breakfast_day_get", {"day": str(DAY)})).isError
+                assert (await sdk.call_tool("reception_panel", {"section": "other"})).isError
+                for section in ("finds", "breakfast"):
+                    part = await sdk.call_tool("reception_panel", {"section": section})
+                    assert not part.isError, part.content
+                    assert len(part.structuredContent["items"]) == (3 if section == "finds" else 2)
+                    assert "claimant_name" not in str(part.structuredContent)
+            digest.unlink()
+            assert (await http.post("/mcp", json={})).status_code == 401
+
+    asyncio.run(run())

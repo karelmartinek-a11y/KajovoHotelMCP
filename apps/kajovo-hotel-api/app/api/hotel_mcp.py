@@ -57,6 +57,7 @@ from app.db.models import (
     LostFoundStatus,
 )
 from app.db.warehouse import Warehouse
+from app.security import reception_grant
 from app.security.cml_requests import ReceiptFault, WebRequests, owner_key
 from app.security.hotel_oauth import (
     BREAKFAST_READ,
@@ -211,6 +212,8 @@ def _strip_schema_titles(value: Any) -> Any:
 
 
 def _available(name: str, actor: Principal) -> bool:
+    if name == "reception_panel":
+        return reception_grant.SCOPE in actor.permissions
     if name == "hotel_operation_get":
         return bool(WRITE_SCOPES & actor.permissions)
     if name in WAREHOUSE_READ_TOOLS:
@@ -302,6 +305,10 @@ class HotelMCP:
             if request.method == "POST":
                 form = await request.form()
                 if "client_credentials" in form.getlist("grant_type"):
+                    if form.getlist("scope") == [reception_grant.SCOPE]:
+                        return await reception_grant.issue(
+                            request, {k: form.getlist(k) for k in form}, self.provider, RESOURCE
+                        )
                     from app.security.flow_grant import issue_flow
 
                     return await issue_flow(
@@ -396,6 +403,19 @@ class HotelMCP:
                 else None
             )
             if (
+                authenticated is not None
+                and authenticated.resource == RESOURCE
+                and authenticated.client_id == reception_grant.CLIENT
+                and authenticated.subject == reception_grant.CLIENT
+                and authenticated.scopes == [reception_grant.SCOPE]
+            ):
+                actor = Principal(
+                    key=reception_grant.CLIENT,
+                    permissions=frozenset({reception_grant.SCOPE}),
+                    session={"actor_type": "service"},
+                    oauth_digest=access_digest(authenticated),
+                )
+            elif (
                 authenticated is None
                 or authenticated.resource != RESOURCE
                 or authenticated.subject != OWNER
@@ -408,19 +428,20 @@ class HotelMCP:
                     headers={"WWW-Authenticate": challenge, "Cache-Control": "no-store"},
                 )(scope, receive, send)
                 return
-            actor = Principal(
-                key=OWNER + ":owner",
-                permissions=frozenset(authenticated.scopes).intersection(SCOPES),
-                session={
-                    "email": OWNER,
-                    "active_role": "admin",
-                    "role": "admin",
-                    "actor_type": "admin",
-                    "cml_permissions": authenticated.scopes,
-                },
-                oauth_digest=access_digest(authenticated),
-                breakfast_manager=True,
-            )
+            else:
+                actor = Principal(
+                    key=OWNER + ":owner",
+                    permissions=frozenset(authenticated.scopes).intersection(SCOPES),
+                    session={
+                        "email": OWNER,
+                        "active_role": "admin",
+                        "role": "admin",
+                        "actor_type": "admin",
+                        "cml_permissions": authenticated.scopes,
+                    },
+                    oauth_digest=access_digest(authenticated),
+                    breakfast_manager=True,
+                )
         bound = principal.set(actor)
         try:
             await self.transport(scope, receive, send)
@@ -448,6 +469,39 @@ class HotelMCP:
                 raise ToolError(str(error.detail)) from None
 
     def _register(self) -> None:
+        @self.server.tool(annotations=READ)
+        async def reception_panel(section: Literal["rooms", "breakfast", "finds"]) -> dict[str, Any]:
+            """Přehled recepce pro dnešek. Snídaně jsou na zítřek, nálezy bez kontaktu."""
+            from app.api.routes import recepce
+
+            actor = principal.get()
+            if actor is None or reception_grant.SCOPE not in actor.permissions:
+                raise ToolError("hotel_scope_denied")
+
+
+            def load(db: Session) -> dict[str, Any]:
+                start = recepce.today()
+                if section == "rooms":
+                    data = recepce.rooms(db)["rooms"]
+                elif section == "breakfast":
+                    data = recepce.breakfast(db)
+                else:
+                    from sqlalchemy import select
+
+                    from app.db.models import LostFoundItem
+
+                    items = db.scalars(
+                        select(LostFoundItem).where(
+                            LostFoundItem.item_type == "found", LostFoundItem.status == "new"
+                        ).order_by(LostFoundItem.event_at.desc(), LostFoundItem.id.desc())
+                    )
+                    data = recepce.uncontacted(db, list(items))
+                if start != recepce.today():
+                    raise ToolError("hotel_day_changed")
+                return {"date": start.isoformat(), "section": section, "items": data}
+
+            return await run_in_threadpool(self._read, reception_grant.SCOPE, load)
+
         @self.server.tool(annotations=READ)
         async def breakfast_day_get(
             day: date, after: After = 0, limit: PageSize = 10

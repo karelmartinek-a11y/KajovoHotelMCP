@@ -294,8 +294,38 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
                 "resource": RESOURCE, "subject": OWNER,
             })
 
+    def issue_reception_token(self, binding: str) -> str:
+        from sqlalchemy import delete
+
+        from app.security.reception_grant import CLIENT, SCOPE
+
+        with self.sessions() as db, db.begin():
+            if db.get_bind().dialect.name == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert
+            else:
+                from sqlalchemy.dialects.postgresql import insert
+
+            db.execute(insert(HotelOAuthClient).values(
+                id=CLIENT, created_at=int(time.time()),
+                payload={"client_id": CLIENT, "grant_types": ["client_credentials"]},
+            ).on_conflict_do_nothing(index_elements=["id"]))
+            db.execute(delete(HotelOAuthGrant).where(
+                HotelOAuthGrant.client_id == CLIENT, HotelOAuthGrant.expires_at <= int(time.time())
+            ))
+            return _put(db, "access", secrets.token_urlsafe(32), 300, {
+                "client_id": CLIENT, "scopes": [SCOPE], "binding": binding,
+                "resource": RESOURCE, "subject": CLIENT,
+            })
+
     async def load_access_token(self, token: str) -> AccessToken | None:
         values = await run_in_threadpool(self._load, "access", token)
+        from app.security.reception_grant import CLIENT, SCOPE, binding
+
+        if values and values["client_id"] == CLIENT:
+            digest = values.pop("binding", None)
+            if (not digest or digest != binding() or values["scopes"] != [SCOPE]
+                    or values["subject"] != CLIENT):
+                return None
         return (
             AccessToken.model_validate({**values, "token": token}) if values is not None else None
         )
