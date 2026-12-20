@@ -1206,7 +1206,19 @@ def test_reception_machine_binding(hotel_mcp_app, monkeypatch, tmp_path):
                 ClientSession(read, write) as sdk,
             ):
                 await sdk.initialize()
-                assert [t.name for t in (await sdk.list_tools()).tools] == ["reception_panel"]
+                assert {t.name for t in (await sdk.list_tools()).tools} == {
+                    "reception_panel", "reception_service_context"}
+                stay = dict(reservation_id="stay", checked_in="2026-11-20T14:00:00Z", checked_out=None)
+                monkeypatch.setattr("app.api.routes.recepce.rooms", lambda db: {
+                    "date": DAY-timedelta(days=1), "rooms": [
+                        dict(room_number="101", arrivals=[], departures=[], stays=[stay])]})
+                selection = dict(room="101", reservation_id="stay", service="linen")
+                ctx = await sdk.call_tool("reception_service_context", {"selection": selection})
+                assert not ctx.isError, ctx.content
+                assert ctx.structuredContent["selection"] == selection
+                assert ctx.structuredContent["recipients"] == []
+                stay["checked_out"] = "2026-11-23T09:00:00Z"
+                assert (await sdk.call_tool("reception_service_context", {"selection": selection})).isError
                 assert (await sdk.call_tool("breakfast_day_get", {"day": str(DAY)})).isError
                 assert (await sdk.call_tool("reception_panel", {"section": "other"})).isError
                 for section in ("finds", "breakfast"):

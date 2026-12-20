@@ -214,7 +214,7 @@ def _strip_schema_titles(value: Any) -> Any:
 def _available(name: str, actor: Principal) -> bool:
     if name in {"reception_contact", "reception_diet", "reception_receipt"}:
         return reception_grant.EDIT in actor.permissions
-    if name == "reception_panel":
+    if name in {"reception_panel", "reception_service_context"}:
         return reception_grant.SCOPE in actor.permissions
     if name == "hotel_operation_get":
         return bool(WRITE_SCOPES & actor.permissions)
@@ -518,6 +518,13 @@ class HotelMCP:
                             gluten=entry.gluten, pork=entry.pork)
 
             return await run_in_threadpool(self._read, reception_grant.EDIT, load)
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def reception_service_context(selection: recepce.RoomService) -> dict[str, Any]:
+            """Znovu ověř aktuální pobyt a zjisti aktivní pokojské pro zprávu CML."""
+            return await run_in_threadpool(
+                self._read, reception_grant.SCOPE, lambda db: recepce.service_context(selection, db)
+            )
 
         @self.server.tool(annotations=READ)
         async def reception_panel(section: Literal["rooms", "breakfast", "finds"]) -> dict[str, Any]:
