@@ -258,3 +258,6 @@ html[lang=ml],html[lang=ml] .print-paper{font-family:Montserrat,"Noto Sans Malay
 html[lang=ml] :is(button,.button,label,h1,h2,h3,th){overflow-wrap:anywhere}
 .native-language select{font-family:Montserrat,"Noto Sans Malayalam",sans-serif}
 html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
+/* Keep the serving row at its normal height during verification. */
+.breakfast-orders .actions{position:relative}
+.breakfast-orders .actions > .notice[role=status]{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:2px;background:white;color:#101010;font-size:12px;line-height:1.1;z-index:1}

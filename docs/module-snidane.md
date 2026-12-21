@@ -32,3 +32,5 @@ Automatický návrat určuje okamžik zapnutí v pražském čase. Od 5:00 včet
 do 10:00 platí pozdější z termínů 10:00 a dvě hodiny po zapnutí. Od 10:00
 včetně do 5:00 platí bližší termín, tedy dvě hodiny po zapnutí. Žárovka
 nadále umožňuje okamžitý ruční návrat a opakované prosazení termín nemění.
+
+V přehledu KájovoCML zůstává při výdeji i vrácení výdeje otevřený stejný den a stejná pozice v seznamu. Po ověření zápisu se mění stav pokoje, tlačítka a počty vydaných a zbývajících porcí. Automatická obnova dat neotevírá stránku znovu.
