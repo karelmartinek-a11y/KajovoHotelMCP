@@ -43,3 +43,5 @@ android/local.properties
 .venv-voice-core/
 packages/voice-core/test-results/
 artifacts/voice-core/
+
+/apps/kajovo-hotel-api/healthcheck-test.db

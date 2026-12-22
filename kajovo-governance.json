@@ -8,7 +8,5 @@
       "endpoint": "https://kajovokomunikace-mcp-ai-agent.hcasc.cz/mcp"
     }
   ],
-  "excluded_archives": [
-    "historical/voice-packages/"
-  ]
+  "excluded_archives": []
 }

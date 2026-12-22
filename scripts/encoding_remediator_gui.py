@@ -180,7 +180,7 @@ class EncodingRemediatorApp:
                 )
             except Exception as exc:
                 self._append_log(f"Chyba: {exc}")
-                self.root.after(0, lambda: messagebox.showerror("Encoding Remediator", str(exc)))
+                self.root.after(0, lambda detail=str(exc): messagebox.showerror("Encoding Remediator", detail))
             finally:
                 self._set_running(False)
 

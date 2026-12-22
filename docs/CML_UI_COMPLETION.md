@@ -59,7 +59,7 @@ centrální CML release evidence `docs/unified-ui/FIRST_RELEASE.json`.
 pokojů je původní Hotel UI, nikoli demo snímky CML. Toto pravidlo platí
 pro rozměry, obsah, barvy, validace i chování dlaždic na všech šířkách.
 Samostatný `room-tiles.css` používá pevnou původní paletu, nezávislou na
-barvách menu. Výška je 122 px, proužek 18 px a poloviny těla 51 px;
+barvách menu. Výška je 132 px, proužek 18 px a poloviny těla 56 px;
 pod 600 px zůstávají čtyři sloupce. Pořadí pokojů, bílé prázdné části,
 samostatné stavy rezervací, blokace bez překryvu pobytu a značka POBYT
 odpovídají původnímu přehledu. Původní piktogramy jsou statické SVG
@@ -196,7 +196,7 @@ katalogy nemění stavové kódy, role, jména hostů ani obchodní hodnoty. Vol
 jazyka člena využívá původní vlastní profil a PATCH /api/auth/locale, následovaný
 čtecím ověřením identity; nejistý zápis se automaticky neopakuje. Katalog
 navigace deklaruje pouze překlady názvů, nikoli nové trasy nebo oprávnění.
-Původní paleta, výška 122 px a geometrie pokojových dlaždic i snídaňových
+Původní paleta, výška 132 px a geometrie pokojových dlaždic i snídaňových
 karet zůstávají autoritou. Původní hlasové UI, přihlášení a backend se nemění.
 
 `pnpm --filter @kajovo/kajovo-hotel-web test:cml-languages` používá skutečný

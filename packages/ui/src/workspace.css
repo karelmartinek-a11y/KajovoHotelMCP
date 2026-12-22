@@ -678,7 +678,7 @@ body:has(.k-users, .k-hk-board) .k-page { background: var(--k-color-surface); }
 .k-hk-person-icon { flex-shrink: 0; width: 8px; height: 12px; fill: currentColor; }
 .k-hk-reservation__people { display: flex; align-items: center; justify-content: space-between; gap: var(--k-spacing-compact); min-width: 0; height: 12px; }
 .k-hk-reservation .k-hk-person-counts { display: flex; flex: 1 1 auto; gap: var(--k-spacing-compact); height: 12px; min-width: 0; font-size: 10px; line-height: 12px; }
-.k-hk-reservation .k-hk-person-counts > span { container-type: inline-size; display: flex; align-items: center; justify-content: flex-start; gap: 0; height: 12px; }
+.k-hk-reservation .k-hk-person-counts > span { flex: 0 1 14px; container-type: inline-size; display: flex; align-items: center; justify-content: center; gap: 0; height: 12px; }
 .k-hk-reservation .k-hk-person-counts b { display: block; min-width: 0; font-size: min(11px, calc((100cqi - 7px) / var(--k-hk-number-length, 1) / .65)); line-height: 12px; text-align: left; font-variant-numeric: tabular-nums; }
 .k-hk-reservation .k-hk-person-icon { width: 7px; height: 11px; }
 .k-hk-reservation__event { display: grid; grid-template-columns: minmax(0, 1fr) 28px; column-gap: var(--k-spacing-compact); align-items: center; width: 100%; height: 10px; min-width: 0; overflow: hidden; }

@@ -2,7 +2,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { getAdminCredentials } from '../test-admin-credentials';
 
 const { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } = getAdminCredentials();
-const MODULE_ROOTS = ['/recepce', '/pokojska', '/snidane', '/ztraty-a-nalezy', '/zavady', '/sklad', '/hlaseni'] as const;
+const MODULE_ROOTS = ['/recepce', '/pokojska', '/snidane', '/ztraty-a-nalezy', '/zavady', '/sklad'] as const;
 
 type RoleScenario = {
   key: string;
@@ -18,8 +18,8 @@ const ROLE_SCENARIOS: RoleScenario[] = [
     key: 'recepce',
     apiRole: 'recepce',
     startRoute: '/recepce',
-    visibleModules: ['/pokojska', '/recepce', '/snidane', '/ztraty-a-nalezy', '/hlaseni'],
-    allowedRoutes: ['/recepce', '/pokojska', '/snidane', '/ztraty-a-nalezy', '/hlaseni'],
+    visibleModules: ['/pokojska', '/recepce', '/snidane', '/ztraty-a-nalezy'],
+    allowedRoutes: ['/recepce', '/pokojska', '/snidane', '/ztraty-a-nalezy'],
     deniedRoutes: ['/zavady', '/sklad'],
   },
   {
@@ -28,7 +28,7 @@ const ROLE_SCENARIOS: RoleScenario[] = [
     startRoute: '/pokojska',
     visibleModules: ['/pokojska'],
     allowedRoutes: ['/pokojska'],
-    deniedRoutes: ['/snidane', '/ztraty-a-nalezy', '/zavady', '/sklad', '/hlaseni'],
+    deniedRoutes: ['/snidane', '/ztraty-a-nalezy', '/zavady', '/sklad'],
   },
   {
     key: 'údržba',
@@ -36,7 +36,7 @@ const ROLE_SCENARIOS: RoleScenario[] = [
     startRoute: '/zavady',
     visibleModules: ['/zavady'],
     allowedRoutes: ['/zavady'],
-    deniedRoutes: ['/pokojska', '/snidane', '/ztraty-a-nalezy', '/sklad', '/hlaseni'],
+    deniedRoutes: ['/pokojska', '/snidane', '/ztraty-a-nalezy', '/sklad'],
   },
   {
     key: 'snídaně',
@@ -44,14 +44,14 @@ const ROLE_SCENARIOS: RoleScenario[] = [
     startRoute: '/snidane',
     visibleModules: ['/snidane'],
     allowedRoutes: ['/snidane'],
-    deniedRoutes: ['/pokojska', '/ztraty-a-nalezy', '/zavady', '/sklad', '/hlaseni'],
+    deniedRoutes: ['/pokojska', '/ztraty-a-nalezy', '/zavady', '/sklad'],
   },
   {
     key: 'sklad',
     apiRole: 'sklad',
     startRoute: '/sklad',
-    visibleModules: ['/sklad', '/hlaseni'],
-    allowedRoutes: ['/sklad', '/hlaseni'],
+    visibleModules: ['/sklad'],
+    allowedRoutes: ['/sklad'],
     deniedRoutes: ['/pokojska', '/snidane', '/ztraty-a-nalezy', '/zavady'],
   },
 ];
@@ -63,7 +63,7 @@ const ROUTE_TEST_IDS: Record<string, string> = {
   '/ztraty-a-nalezy': 'lost-found-list-page',
   '/zavady': 'issues-list-page',
   '/sklad': 'inventory-list-page',
-  '/hlaseni': 'reports-list-page',
+
 };
 
 const HOUSEKEEPING_ROOM_FIXTURE = {
@@ -302,7 +302,7 @@ test('pokoje oddělují stav pokoje od rezervací a počítají noci', async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
-test('pokoj 206 zobrazuje probíhající pobyt v pevných 122 px', async ({ page, request }, testInfo) => {
+test('pokoj 206 zobrazuje probíhající pobyt v pevných 132 px', async ({ page, request }, testInfo) => {
   await page.route('**/api/v1/housekeeping/rooms**', async route => {
     const date = new URL(route.request().url()).searchParams.get('date');
     await route.fulfill({json:{date, occupancy_date:date, housekeeping_status_is_current:true, loaded_at:new Date().toISOString(), rooms:[{
@@ -323,7 +323,7 @@ test('pokoj 206 zobrazuje probíhající pobyt v pevných 122 px', async ({ page
   await expect(card.locator('[data-age-group="adults"] b')).toHaveText('1');
   await expect(card.locator('[data-age-group="children"] b')).toHaveText('1');
   await expect(card.locator('[data-age-group="infants"] b')).toHaveText('0');
-  expect(await card.evaluate(el=>el.getBoundingClientRect().height)).toBe(122);
+  expect(await card.evaluate(el=>el.getBoundingClientRect().height)).toBe(132);
   await card.click();
   await expect(page.getByRole('dialog').locator('.k-hk-status-actions button')).toHaveCount(8);
   await expect(page.getByRole('dialog').locator('.k-hk-reservation-detail')).toHaveCount(1);
@@ -376,7 +376,7 @@ test('pokojská používá jediné obrázkové zápatí pro pokoje, nález a zá
   const footer = page.getByTestId('portal-mobile-tabs');
   await expect(footer).toBeVisible();
   await expect(page.locator('.k-housekeeping-toggle')).toHaveCount(0);
-  await expect(footer.locator('a, button')).toHaveCount(5);
+  await expect(footer.locator('a, button')).toHaveCount(4);
   for (const [label, view, kind] of [['Nález', 'lost_found', 'lost_found'], ['Závada', 'issue', 'issue']] as const) {
     await footer.getByRole('link', { name: label }).click();
     expect(new URL(page.url()).pathname).toBe('/pokojska');
@@ -784,11 +784,11 @@ test('multirolni portal uzivatel vidi kazdy dostupny pohled v zapati', async ({ 
   const roomsTab = tabs.getByRole('link', { name: 'Pokoje', exact: true }).or(tabs.getByRole('button', { name: 'Pokoje', exact: true }));
   await roomsTab.click();
   await expect(page).toHaveURL(/\/pokojska$/);
-  await expect(tabs.locator('a, button')).toHaveCount(10);
-  for (const name of ['Chat', 'Pokoje', 'Recepce', 'Snídaně', 'Nález', 'Závada', 'Ztráty a nálezy', 'Závady', 'Hlášení', 'Profil']) {
+  await expect(tabs.locator('a, button')).toHaveCount(8);
+  for (const name of ['Pokoje', 'Recepce', 'Snídaně', 'Nález', 'Závada', 'Ztráty a nálezy', 'Závady', 'Profil']) {
     const tab = tabs.getByRole('link', { name, exact: true }).or(tabs.getByRole('button', { name, exact: true }));
     await expect(tab).toBeVisible();
-    if (name !== 'Chat') await expect(tab.locator('img')).toHaveAttribute('src', /\/assets\/[^/]+\.webp$/);
+    await expect(tab.locator('img')).toHaveAttribute('src', /\/assets\/[^/]+\.webp$/);
     await expect(tab.locator('span').last()).toBeVisible();
   }
   await tabs.getByRole('button', { name: /recepce/i }).click();
@@ -797,9 +797,7 @@ test('multirolni portal uzivatel vidi kazdy dostupny pohled v zapati', async ({ 
   await tabs.getByRole('button', { name: /závady/i }).click();
   await expect(page).toHaveURL(/\/zavady$/);
   await expect(tabs.getByRole('link', { name: /závady/i })).toHaveAttribute('aria-current', 'page');
-  await tabs.getByRole('button', { name: /hlášení/i }).click();
-  await expect(page).toHaveURL(/\/hlaseni$/);
-  await expect(tabs.getByRole('link', { name: /hlášení/i })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.locator('a[href="/chat"], a[href="/hlaseni"]')).toHaveCount(0);
 });
 
 test('portal uzivatel s rolemi pokojska a snidane se umi z pokojske prepnout na snidane', async ({ page, request }, testInfo) => {
@@ -853,13 +851,13 @@ for (const scenario of ROLE_SCENARIOS) {
 
     const expectedVisibleModules = scenario.visibleModules.filter((route) => MODULE_ROOTS.includes(route as typeof MODULE_ROOTS[number]));
     const visibleModuleRoutes = await collectVisibleModuleRoutes(page);
-    expect(visibleModuleRoutes).toEqual([...expectedVisibleModules, '/chat'].sort());
+    expect(visibleModuleRoutes).toEqual([...expectedVisibleModules].sort());
 
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileTabs = page.getByTestId('portal-mobile-tabs');
     await expect(mobileTabs).toBeVisible();
-    await expect(mobileTabs.locator('a, button')).toHaveCount(expectedVisibleModules.length + 2 + (scenario.key === 'pokojská' ? 2 : 0));
-    expect(await collectVisibleModuleRoutes(page)).toEqual([...expectedVisibleModules, '/chat'].sort());
+    await expect(mobileTabs.locator('a, button')).toHaveCount(expectedVisibleModules.length + 1 + (scenario.key === 'pokojská' ? 2 : 0));
+    expect(await collectVisibleModuleRoutes(page)).toEqual([...expectedVisibleModules].sort());
     await expect(mobileTabs.getByRole('link', { name: 'Profil' })).toBeVisible();
     await mobileTabs.getByRole('link', { name: 'Profil' }).click();
     await expect(page).toHaveURL(/\/profil$/);
@@ -867,9 +865,7 @@ for (const scenario of ROLE_SCENARIOS) {
       await mobileTabs.getByRole('link', { name: 'Sklad' }).click();
       await expect(page).toHaveURL(/\/sklad$/);
       await mobileTabs.getByRole('link', { name: 'Profil' }).click();
-      await mobileTabs.getByRole('link', { name: 'Hlášení' }).click();
-      await expect(page).toHaveURL(/\/hlaseni$/);
-      await mobileTabs.getByRole('link', { name: 'Profil' }).click();
+      await expect(mobileTabs.getByRole('link', { name: 'Hlášení' })).toHaveCount(0);
     }
     await expect(mobileTabs.getByRole('link', { name: 'Profil' })).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('.k-app-header')).toHaveCSS('position', 'fixed');
@@ -980,13 +976,17 @@ for (const [locale, language] of [['cs', 'Čeština'], ['en', 'English'], ['uk',
     const referenceCounts = await cards.first().locator('.k-hk-person-counts').evaluateAll(rows => rows.map(row => Array.from(row.children).map(span=>{
       const field=span.getBoundingClientRect(), icon=span.querySelector('svg')!.getBoundingClientRect(), number=span.querySelector('b')!;
       const range=document.createRange();range.selectNodeContents(number);const glyph=range.getBoundingClientRect();
-      return {fieldLeft:field.left,fieldRight:field.right,left:Math.min(icon.left,glyph.left),right:Math.max(icon.right,glyph.right),iconWidth:icon.width,iconHeight:icon.height,fontSize:parseFloat(getComputedStyle(number).fontSize)};
+      return {digits:number.textContent!.length,fieldLeft:field.left,fieldRight:field.right,left:Math.min(icon.left,glyph.left),right:Math.max(icon.right,glyph.right),iconWidth:icon.width,iconHeight:icon.height,fontSize:parseFloat(getComputedStyle(number).fontSize)};
     })));
     for (const groups of referenceCounts) {
-      expect(groups[0].left).toBeCloseTo(groups[0].fieldLeft, 0);
-      expect((groups[1].left+groups[1].right)/2).toBeCloseTo((groups[1].fieldLeft+groups[1].fieldRight)/2, 0);
-      expect(groups[2].right).toBeCloseTo(groups[2].fieldRight, 0);
-      for(const group of groups){ expect(group.iconWidth).toBe(7); expect(group.iconHeight).toBe(11); expect(group.fontSize).toBe(11); }
+      expect(groups).toHaveLength(3);
+      for (const [index, group] of groups.entries()) {
+        expect((group.left + group.right) / 2).toBeCloseTo((group.fieldLeft + group.fieldRight) / 2, 0);
+        expect(group.left).toBeGreaterThanOrEqual(group.fieldLeft - .5);
+        expect(group.right).toBeLessThanOrEqual(group.fieldRight + .5);
+        if (index) expect(group.fieldLeft).toBeGreaterThanOrEqual(groups[index - 1].fieldRight);
+      }
+      for(const group of groups){ expect(group.iconWidth).toBe(7); expect(group.iconHeight).toBe(11); expect(group.fontSize).toBeCloseTo(Math.min(11, (group.fieldRight - group.fieldLeft - 7) / group.digits / .65), 2); }
     }
 
     await expect(cards.first().locator('.k-hk-country-flag')).toHaveCount(2);
@@ -1014,7 +1014,7 @@ for (const [locale, language] of [['cs', 'Čeština'], ['en', 'English'], ['uk',
     for (const block of content) {
       expect(block.rowsInside).toBeTruthy(); expect(block.countsInside).toBeTruthy(); expect(block.countsAligned).toBeTruthy();
       expect(block.countrySize).toBeGreaterThanOrEqual(10); expect(block.countSize).toBeGreaterThanOrEqual(10); if (block.timeSize !== null) expect(block.timeSize).toBeGreaterThanOrEqual(9); expect(block.rowCount).toBe(4); expect(block.requestsInside).toBeTruthy();
-      expect(block.rowOffsets.map(Math.round)).toEqual([1, 14, 26, 36]);
+      expect(block.rowOffsets.map(Math.round)).toEqual([1, 19, 31, 41]);
       expect(block.iconHeight).toBeGreaterThanOrEqual(10);
     }
     const geometry = await cards.evaluateAll((nodes) => nodes.map((node) => {
@@ -1023,7 +1023,7 @@ for (const [locale, language] of [['cs', 'Čeština'], ['en', 'English'], ['uk',
       return { height: rect.height, ratio: header.height/(rect.height-2), width: rect.width, center: Math.abs(number.x + number.width/2 - header.x - header.width/2) };
     }));
     expect(new Set(geometry.map((item) => item.height)).size).toBe(1);
-    expect(geometry[0].height).toBe(122);
+    expect(geometry[0].height).toBe(132);
     for (const item of geometry) { expect(item.ratio).toBeCloseTo(.15, 1); expect(item.center).toBeLessThan(1); }
     const contrasts = await cards.evaluateAll((nodes) => {
       const luminance = (rgb: string) => rgb.match(/[\d.]+/g)!.slice(0, 3).map(Number).map((v) => v/255).map((v) => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((sum, v, i) => sum+v*[.2126, .7152, .0722][i], 0);
@@ -1071,8 +1071,6 @@ for (const [locale, language] of [['cs', 'Čeština'], ['en', 'English'], ['uk',
     await page.screenshot({ path: testInfo.outputPath(`room-detail-${locale}.png`), fullPage: true });
   });
 }
-
-
 for (const locale of ['cs', 'en', 'uk'] as const) {
   test(`pokoje potvrzují automatické požadavky konkrétní rezervace a obnovují persistenci: ${locale}`, async ({ page, request }, testInfo) => {
     const confirmations: Record<string, { kind: string; state: string; version: number; active: boolean }> = {};
@@ -1188,7 +1186,7 @@ test('pokoje vykreslí 500 variant pevného layoutu bez ztráty čísel a překr
       const errors: string[] = [];
       const box = (e: Element) => e.getBoundingClientRect();
       for (const card of nodes) {
-        if (box(card).height !== 122) errors.push('height');
+        if (box(card).height !== 132) errors.push('height');
         const stay = card.querySelector('[data-stay-kind="stay"]');
         const label = card.querySelector('.k-hk-room__stay-label');
         if (Boolean(stay) !== Boolean(label)) errors.push('stay label presence');
@@ -1207,7 +1205,7 @@ test('pokoje vykreslí 500 variant pevného layoutu bez ztráty čísel a překr
         for (const reservation of card.querySelectorAll('.k-hk-reservation')) {
           const bounds = box(reservation);
           const rows = Array.from(reservation.children).map(box);
-          if (rows.length !== 4 || rows.some((r,i)=>Math.abs(r.y-bounds.y-[1,14,26,36][i])>.1)) errors.push('fixed rows');
+          if (rows.length !== 4 || rows.some((r,i)=>Math.abs(r.y-bounds.y-[1,19,31,41][i])>.1)) errors.push('fixed rows');
           for (const row of reservation.children) {
             const children = Array.from(row.children).map(box);
             for (let i=0;i<children.length;i++) for(let j=i+1;j<children.length;j++) {
@@ -1237,8 +1235,6 @@ test('pokoje vykreslí 500 variant pevného layoutu bez ztráty čísel a překr
   await expect(page.locator('[data-room-id="layout-0"] .k-hk-reservation__nights').last()).toHaveText('0/2');
   await expect(page.locator('[data-room-id="layout-3"] .k-hk-reservation__nights')).toHaveText('3/5');
 });
-
-
 test('pokoje doplní název v pořadí host, rezervující, firma, agentura, otazník', async ({ page, request }, testInfo) => {
   const cases = [
     {guests:[{name:' '},{name:' Ubytovaný Host '}], main_guest_name:'Rezervující Osoba', company_name:'Firma', display_name:'Agentura', expected:'Ubytovaný Host'},
@@ -1262,7 +1258,7 @@ test('pokoje doplní název v pořadí host, rezervující, firma, agentura, ota
     await expect(name).toHaveAttribute('title',entry.expected);
     await expect(card).toHaveAttribute('aria-label',new RegExp(entry.expected==='?'?'\\?':entry.expected));
     await expect(name).toHaveCSS('text-overflow','ellipsis');
-    expect(await card.evaluate(el=>el.getBoundingClientRect().height)).toBe(122);
+    expect(await card.evaluate(el=>el.getBoundingClientRect().height)).toBe(132);
   }
   await page.screenshot({path:testInfo.outputPath('reservation-name-fallbacks.png'),fullPage:false});
 });

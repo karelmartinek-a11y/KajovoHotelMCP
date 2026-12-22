@@ -24,7 +24,7 @@ I když je commit v `main`, bez kroků 3–6 v tomto runbooku ještě není pova
 
 ```bash
 cd /opt/kajovo-hotel-monorepo/infra
-cp .env.staging.example .env.staging
+cp staging.env.example .env.staging
 # upravte .env.staging dle prostředí (hesla, hostname)
 ```
 

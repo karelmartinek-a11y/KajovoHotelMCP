@@ -9,20 +9,19 @@
 | 3. CI a gates | Aktualizovat podmíněné UI ověření změněného layoutu ve validate; úplný release_gate.py, dva povinné GitHub CI jobs a návazný deploy stejného main SHA ověřit beze změny. Pro frontendové změny a pokojskou datovou projekci zvolit users smoke jen pro čtení, aby deploy nevyvolal nesouvisející založení uživatele a SMTP. |
 | 4. Dokumentace | Aktualizovat module-pokoje a dosavadní matici razítek na aktuální kontrakt; zdokumentovat geometrii a zachovanou paletu. |
 | 5. Komentáře | Nahradit původní popisy levé/pravé poloviny, 106/112 px a čísel zemí tam, kde popisují webovou dlaždici. |
-| 6. Aktivní instrukce | Aktualizovat AGENTS.md pro pevné webové řádky, jména/vlajku, X/Y, 122 px a číslo bílé s tmavým obrysem. |
+| 6. Aktivní instrukce | Aktualizovat AGENTS.md pro pevné webové řádky, jména/vlajku, X/Y, 132 px a číslo bílé s tmavým obrysem. |
 | 7. Fixtures, texty a selektory | Aktualizovat relevantní webové testy a překlady případných nových hlášení; zachovat skutečné konflikty jako neověřená data, nikoli běžné bílé rezervace. |
 | 8. Build a kontrakty | Aktualizovat přesně verzovanou lokální sadu SVG vlajek a lockfile. Build obou frontendů; API producent doplní agency do existujícího display_name; OpenAPI, generovaný klient a Android ověřit beze změny, protože se nemění tvar serverového kontraktu. |
 
 ## Rozhraní a hranice
 
-Výška dlaždice je 122 px na všech šířkách. Mobil zachovává čtyři sloupce.
-Záhlaví má 18 px, rezervační část dva pevné bloky po 51 px: odjezd nahoře,
+Výška dlaždice je 132 px na všech šířkách. Mobil zachovává čtyři sloupce.
+Záhlaví má 18 px, rezervační část dva pevné bloky po 56 px: odjezd nahoře,
 příjezd dole. Pokračující pobyt vyplní tělo svou původní stavovou barvou,
 obsah zůstává na stejných horních souřadnicích. Označení POBYT je samostatně
 uprostřed spodní poloviny; pole času pokračujícího pobytu je prázdné. Název pobytu má pořadí ubytovaný host → rezervující osoba → firma → agentura → ?. Každý pobyt má jméno a vlajku,
 tři věkové počty, čas s X/Y a pevná pole psa, postýlky a poznámky.
-Věkové skupiny mají čísla 11 px a siluety 7 × 11 px; první skupina je vlevo,
-prostřední uprostřed a poslední vpravo v rámci svých pevných třetin.
+Věkové skupiny mají čísla 11 px a siluety 7 × 11 px; každá skupina je vystředěná v poli širokém až 14 px. Mezi sousedními poli se zachovává mezera.
 Vícemístná čísla se přizpůsobí pouze vlastnímu poli. Poznámku označuje
 samostatný červený vykřičník 13 px bez podkladu, rámečku nebo stínu.
 X/Y znamená uplynulé noci k vybranému dni / celkové noci; příjezd 0/Y,

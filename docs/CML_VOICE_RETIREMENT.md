@@ -1,14 +1,12 @@
 # Přesun hlasu do KájovoCML
 
 Aktivním vlastníkem hlasového produktu je po koordinovaném přepnutí
-repozitář `karelmartinek-a11y/kajovocmlnglite`, adresář `voice/`.
+repozitář `karelmartinek-a11y/KajovoCMLMCPAiAgent`, adresář `voice/`.
 Hotel nebude importovat Dagmar ani instalovat její balíčky do API/admin
 image. Staré hlasové GET adresy přesměrují do CML; zápisy skončí 410.
 Nativní Hotel API/Android a CML hotelové obchodní funkce se nemění.
 
-Historické portable balíčky v `historical/voice-packages` a `historical/voice-hotel-tests` nejsou runtime
-ani kvalifikace nového hlasu. Uchovávají původní implementaci/testy pro
-forenzní porovnání a rollback. Nový SDK worker, per-user paměť, oprávnění,
+Původní [adaptéry, testy a balíčky hlasu](https://github.com/karelmartinek-a11y/KajovoHotelMCP/tree/163a0aa89c49d268a1bf24b9c0d4a493f1798304/historical) jsou dostupné v historii Gitu pro porovnání a návrat. Nový SDK worker, per-user paměť, oprávnění,
 kapacita a hlasová UI mají vlastní testy v CML. Historická data v Hotel DB
 se nemažou; diagnostické archivy a jejich klíče zůstávají nedotčené.
 
