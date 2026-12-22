@@ -16,3 +16,5 @@ Odložené chybové hlášení v pomocném nástroji pro kódování musí zachy
 ## Rozměry referenčních dlaždic
 
 [Změna reference na 132 px](https://github.com/karelmartinek-a11y/KajovoHotelMCP/commit/8fbeb9f3) platí pro čtyři řádky rezervace s vlajkou vysokou 18 px. Referenční komponenta používá pro věkové počty stejnou základní šířku 14 px jako samostatné rozhraní CML. Kontrola ověřuje samostatně ikonu, počet číslic, rozměr písma a vzájemné překrytí. Produkční sekce čte soubory v `apps/kajovo-hotel-api/app/web_ui`.
+
+Cesta `historical/voice-packages/` je v deklaraci nadále vyhrazena pro archiv podle KájovoMCPDevelopers. Zdroj hlasu se v této cestě nevydává.
