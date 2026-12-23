@@ -62,7 +62,8 @@ Platí pro pracovní stromy, agenty, weby, MCP servery, pracovníky, sestavení 
 
 - Každý projekt má vlastní Git a vlastní doplněk pokynů. Jediný spravovaný společný text synchronizuj do čela jeho `AGENTS.md`, jeho verzi a otisk eviduj vedle něj. Zachovej konkrétní projektové pokyny pod společným blokem. Ověř v nové relaci z kořene i z pracovní podsložky účinný text včetně vnořených souborů a limitu velikosti. Přesun do sousedního portálu nesmí přenést pravidla ani přístupy.
 - Před prvním zápisem ověř skutečný projekt, cílový adresář, nejbližší pokyny, větev, stav, zdroj, skutečný GitHub main, souběh a provozní cíl. Chraň rozpracovanou práci. Zkontroluj také OAuth, pomocné procesy, časovače, worker, kontejnerové svazky a připojené soubory. Neodvozuj autoritu z názvu složky ani ze značky latest.
-- Testy, linty, statické kontroly a kvalifikace vydání probíhají na vývojovém PC včetně jeho lokálních VM. Nespouštěj je v GitHub Actions, vzdáleném CI ani na produkci. Placené modely, odesílání a skutečné provozní účinky používej jen v objednaném rozsahu. Dokončené změny po kontrole diffu, citlivých údajů a automatizací publikuj do správného GitHub main a ověř vzdálený commit. Kořen více repozitářů nemá automaticky vlastní Git.
+- Testování, linty, statické kontroly, sestavení a kvalifikace vydání jsou povoleny na developerském počítači vlastníka a v izolovaných vývojových prostředích OpenAI určených vlastníkem. GitHub Actions, ostatní vzdálená CI a produkční servery zůstávají pro testování zakázané. Cloudová prostředí používají izolovaná testovací data a nesmějí obsahovat produkční přístupové údaje. Produkční nasazení a následné provozní ověření probíhá podle stávajících pravidel. Toto vymezení prostředí nahrazuje starší omezení testování a sestavení pouze na místní PC.
+- Placené modely, odesílání a skutečné provozní účinky používej jen v objednaném rozsahu. Dokončené změny po kontrole diffu, citlivých údajů a automatizací publikuj do správného GitHub main a ověř vzdálený commit. Kořen více repozitářů nemá automaticky vlastní Git.
 - Produkci spravuj z Codexu přímým SSH. KájovoEdit používej jako nouzovou výjimku při nepoužitelném SSH. Odděl operátora GitHubu, nasazení a uživatele běžících aplikací. Bez běžné práce pod rootem. Drž zámek cíle. Přenes přesně otestovaný artefakt, ověř zdroj, podpis, otisk, vlastní prostředí každého vydání, cesty a návratovou verzi. Vydání nezapisuje do jiného vydání.
 - Dodrž platný `runtime_guard deploy` a `check-retirement` dle runbooku před přepnutím a odstraněním. Na CML3 nejprve ověř podporované cesty a ověř kompatibilitu. Nepředpokládej existenci nástroje na čistém hostiteli. Zpětně ověř běžící SHA, PID, pracovní adresář, veřejný web, přihlášení, MCP katalog, skutečný čtecí nástroj, odmítnutí cizí identity a dopad do všech konzumentů.
 - V závěru odděl zdroj, místní test, GitHub, nasazení, přijetí, nezávislé ověření a případný fyzický účinek. Uveď konkrétní omezení a zbylé kroky.
@@ -82,14 +83,9 @@ Revize a uvedení zdrojů do souladu jsou součástí migrace každého prvku. P
 - Zajisti dostupnost při výpadku závislosti, restartu a souběhu. Prověř obnovení front, přerušení streamů, omezené opakování, připravenost, hlášení poruch, obnovu dat, vyloučení dvojího účinku a návrat po nových zápisech.
 - Ve zdrojích odstraň prokazatelně mrtvé větve, zastaralé náhrady, slepé testy, neaktuální komentáře a nepoužívané přístupy. Aktualizuj užitečné testy a dokumentaci. Ověř dynamické importy, registrace, aliasy, starší klienty, periodické úlohy a dosud běžící verze. Nejasný případ dohledávej, dokud nebude doloženo jeho použití nebo bezpečné vyřazení.
 - Pro každý nález eviduj původní stav, úpravu nebo důkaz shody, commit, test, ověření výsledku a možný návrat. Pokud chybí důkaz funkčnosti, nepřepínej dotčený prvek. Pokračuj v ostatní nezávislé práci. Nepřepisuj kvůli úklidu historii Gitu a nemaž provozní audit ani potřebné migrační kroky.
-<!-- kajovo-cml v2 sha256=1e14db9c4be12a7552f6e0c6137bfd28fd09b32dc487dbc988e6444afb488fa1 -->
+<!-- kajovo-cml v2 sha256=837547e196ecb7b5647c9a92e4a073168dac5ccb78569e238b7325ccd468c1c6 -->
 
-## Testování na developerském PC
-
-Všechny testy, linty, statické kontroly a kvalifikaci vydání spouštěj výhradně
-na developerském PC. Potřebuješ-li jiné prostředí, použij izolovanou
-virtuální stanici, kontejner nebo emulátor běžící na tomto PC. Testy
-nespouštěj přes GitHub Actions, vzdálené CI ani na produkčním serveru.
+## Testování podle oddílu 6 společných pravidel
 
 Použij stávající projektové testovací příkazy a dolož skutečné výsledky
 pro přesný zdroj a artefakt vydání. Po případném nasazení ověř běžící verzi
@@ -198,12 +194,12 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 
 - Monorepo používá `pnpm` a workspaces `apps/*` a `packages/*`; aktuální verzi package manageru ověř v kořenovém `package.json`.
 - Web a admin jsou React/Vite/TypeScript aplikace. API je FastAPI/Python 3.11. Sdílený API klient se generuje z OpenAPI kontraktu do `packages/shared`.
-- API runtime závislosti synchronizuj také s explicitním seznamem v `apps/kajovo-hotel-api/Dockerfile`. API i Dagmar manifest používají pro kanonický OpenAPI stejný FastAPI 0.115.14 jako produkční image. Na developerském PC ověř import aplikace ve skutečně sestaveném produkčním image před nasazením.
+- API runtime závislosti synchronizuj také s explicitním seznamem v `apps/kajovo-hotel-api/Dockerfile`. API i Dagmar manifest používají pro kanonický OpenAPI stejný FastAPI 0.115.14 jako produkční image. V prostředí povoleném oddílem 6 ověř import aplikace ve skutečně sestaveném produkčním image před nasazením.
 - Používej skutečné projektové příkazy. Minimálně podle dopadu proveď čistou instalaci, typecheck, lint, testy, build a kontraktové kontroly. Relevantní kořenové příkazy zahrnují `pnpm typecheck`, `pnpm unit`, `pnpm contract:check`, `pnpm ci:gates` a `python scripts/release_gate.py`; přesný rozsah vždy ověř v aktuálních manifestech a validačních skriptech.
 - Ověř samostatný build dotčených frontendů, API testy, Playwright smoke/E2E a vizuální kontroly, pokud se změna týká UI. Každá uživatelsky viditelná změna se ověřuje na desktopu, tabletu i mobilu.
 - Administrátorské vizuální Playwright scénáře běží postupně (`workers: 1`), protože každá přihlášená obrazovka současně načítá několik API modulů a paralelní prohlížeče vyčerpávaly pool testovací databáze. Rozsah viewportů a scénářů se nemění. Admin smoke spouští API přes Python 3.11 také lokálně.
 - Ověř, že build nebo generování nezanechá neočekávané změny sledovaných souborů a že OpenAPI i generovaný klient jsou aktuální.
-- Automatické nasazení z GitHubu navázané na testovací běh je vypnuté. Produkční nasazení spusť přímým SSH z developerského PC až po úspěšných lokálních kontrolách přesného SHA a artefaktu.
+- Automatické nasazení z GitHubu navázané na testovací běh je vypnuté. Produkční nasazení spusť přímým SSH z developerského PC až po úspěšných kontrolách podle oddílu 6 přesného SHA a artefaktu.
 - Produkční PostgreSQL používá `postgres:16.15-alpine3.23`. Běžný plný deploy před zastavením služeb odmítá downgrade nebo změnu hlavní verze oproti běžícímu PostgreSQL; zachovává původní datový volume a nikdy neobnovuje starou DB přes novější zápisy. Lokální testy i izolovaný recovery nástroj používají stejnou verzi.
 - API/admin deploy automaticky porovnává úplné chráněné snapshoty přes stávající Docker oprávnění deploy účtu. Pomocný kontejner používá neměnné ID původního běžícího API image před i po buildu, chráněné dočasnou nespouštěnou kontejnerovou referencí proti image GC, nemá síť, capabilities ani Docker socket a pevné kořeny připojuje pouze ke čtení. Nginx i ostatní konfigurace zůstávají soukromé; do evidence jdou jen hashe a metadata. Neúplná evidence, chyba přenosu či rozdíl snapshotů zastaví deploy. Sudo, skupiny, ACL a práva hostových souborů se nerozšiřují. Viz docs/DEPLOY_AUTOMATION.md.
 - Produkční SSH deploy před uploadem čistí pouze nedokončené release archivy, staré zdrojové stromy kromě nejnovějšího a nepoužívanou Docker build/image cache; běžící image ani pojmenované databázové a mediální volumes se nemažou.
@@ -213,7 +209,7 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 ## Publikace na main a místní přejímka
 
 - Nová PR jsou zakázaná (`has_pull_requests=false`). Změny commituj a pushuj přímo na `main`; nevytvářej feature větve ani PR. Pokud main používá jiný worktree, pracuj nad přesným `origin/main` v detached checkoutu a pushuj `HEAD:main` bez přepisování historie.
-- Ostatní větve mají zakázané creation/update; main je chráněný proti deletion/non_fast_forward. Před pushem proveď kontroly na developerském PC.
+- Ostatní větve mají zakázané creation/update; main je chráněný proti deletion/non_fast_forward. Před pushem proveď kontroly v prostředí povoleném oddílem 6.
 - Na lokálním Linuxu nebo ve VM použij Ubuntu 24.04 kompatibilní s připnutým Playwrightem. `pnpm ci:gates` je úplný plán `scripts/release_gate.py` bez přeskočení. Browser baseline má dva skutečné API toky na desktopu, tabletu a telefonu, `workers: 1`, bez retry a mock rout. Další smoke a vizuální sady vybírej podle dopadu změny.
 - Docker runtime/proxy, přenositelnost Voice Core a Android oddělení jsou povinné. Placené provider volání vyžaduje samostatné oprávnění. Nasazuj pouze otestovaný artefakt z aktuálního main SHA.
 
@@ -351,7 +347,7 @@ Snapshot runtime má po celou výměnu API vlastní dočasný image tag a nespou
   kompatibilního backendu před přepnutím; produkční vynucení musí být
   ověřené s 1. Jiné hodnoty zablokují start.
 
-Koordinované nasazení přes přímé SSH používá trailer `CML-Coordinated-Cutover: true`. Testy i přejímku artefaktu proveď na developerském PC před nasazením.
+Koordinované nasazení přes přímé SSH používá trailer `CML-Coordinated-Cutover: true`. Testy i přejímku artefaktu proveď v prostředí povoleném oddílem 6 před nasazením.
 
 - Nové CML UI aktivuje pracovní roli až po úspěšném načtení identity pro
   poslední aktuální generaci. Opožděná ruční či automatická volba nesmí
