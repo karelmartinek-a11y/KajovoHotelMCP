@@ -685,7 +685,7 @@ test('snidane maji jedinou navigaci data a obnovuji se pri navratu do okna', asy
   }
 });
 
-test('portal bez session skonci na loginu a download aplikace je pouze na mobilu', async ({ page }) => {
+test('portal bez session zobrazi prihlaseni bez odkazu ke stazeni na vsech zarizenich', async ({ page }) => {
   await page.goto('/snidane', { waitUntil: 'networkidle' });
   await expect(page).toHaveURL(/\/login\?next=%2Fsnidane$/);
   await expect(page.getByTestId('portal-login-page')).toBeVisible();
