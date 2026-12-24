@@ -28,6 +28,9 @@ def build_fixture():
     os.environ["KAJOVO_API_WEB_PUSH_VAPID_PRIVATE_KEY"] = "synthetic-unused" if push_public else ""
     os.environ["KAJOVO_API_WEB_PUSH_VAPID_PUBLIC_KEY"] = push_public
     os.environ["KAJOVO_API_BREAKFAST_SCHEDULER_ENABLED"] = "false"
+    os.environ["KAJOVO_API_LOST_FOUND_WHATSAPP_ENABLED"] = "false"
+    os.environ["KAJOVO_API_BREAKFAST_RUNTIME_ARTIFACT_DIR"] = _private.name + "/runtime-artifacts"
+    os.environ["KAJOVO_API_BREAKFAST_WHATSAPP_CONFIG_PATH"] = _private.name + "/breakfast-whatsapp.json"
     _connect = socket.socket.connect
 
     def connect_local_only(sock, address):

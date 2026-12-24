@@ -60,12 +60,15 @@ def test_startup_syncs_admin_profile_from_env(tmp_path: Path) -> None:
         "KAJOVO_API_ADMIN_EMAIL": "fresh-admin@example.com",
         "KAJOVO_API_ADMIN_PASSWORD": "FreshAdminPass-2026",
         "KAJOVO_API_ENVIRONMENT": "test",
+        "KAJOVO_API_SMTP_CAPTURE_PATH": "",
+        "KAJOVO_API_MEDIA_ROOT": "",
         "PYTHONUNBUFFERED": "1",
     }
     proc = subprocess.Popen(
         [
             sys.executable, "-m", "uvicorn",
-            "app.main:app",
+            "tests.isolated_api:create",
+            "--factory",
             "--host",
             "127.0.0.1",
             "--port",

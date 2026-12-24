@@ -151,6 +151,7 @@ function startBackend(port, envOverrides = {}) {
     KAJOVO_API_ADMIN_PASSWORD: adminCredentials.password,
     KAJOVO_API_ADMIN_EMAIL: adminCredentials.email,
     KAJOVO_API_ENVIRONMENT: "test",
+    KAJOVO_API_SMTP_CAPTURE_PATH: "",
     KAJOVO_API_BREAKFAST_SCHEDULER_ENABLED: "false",
     PLAYWRIGHT_API_PORT: String(port),
     ...envOverrides,
@@ -205,7 +206,7 @@ with sqlite3.connect(db_path) as connection:
   }
   const backend = spawn(
     pythonCmd,
-    ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port), "--no-access-log"],
+    ["-m", "uvicorn", "tests.isolated_api:create", "--factory", "--host", "127.0.0.1", "--port", String(port), "--no-access-log"],
     {
       cwd: API_DIR,
       env,

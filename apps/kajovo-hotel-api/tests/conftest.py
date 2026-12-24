@@ -154,7 +154,8 @@ def api_base_url(api_db_path: Path, cml_web_test_key: tuple[Ed25519PrivateKey, P
     proc = subprocess.Popen(
         [
             "uvicorn",
-            "app.main:app",
+            "tests.isolated_api:create",
+            "--factory",
             "--host",
             "127.0.0.1",
             "--port",

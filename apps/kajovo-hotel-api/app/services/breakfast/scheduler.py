@@ -78,8 +78,6 @@ def run_breakfast_scheduler_iteration(*, attempt: int = 1) -> BreakfastScheduler
             processed_days=run_result.processed_days,
             error="; ".join(run_result.errors) if run_result.errors else None,
         )
-        _write_runtime_artifact(result)
-        return result
     except Exception as exc:
         log.exception("Breakfast scheduler iteration failed")
         result = BreakfastSchedulerResult(
@@ -91,10 +89,17 @@ def run_breakfast_scheduler_iteration(*, attempt: int = 1) -> BreakfastScheduler
             processed_days=(range_end - range_start).days + 1,
             error=str(exc),
         )
-        _write_runtime_artifact(result)
-        return result
     finally:
         db.close()
+
+    try:
+        _write_runtime_artifact(result)
+    except OSError as exc:
+        log.warning(
+            "Breakfast scheduler artifact unavailable",
+            extra={"context": {"attempt": attempt, "ok": result.ok, "errno": exc.errno}},
+        )
+    return result
 
 
 async def breakfast_scheduler_loop() -> None:
