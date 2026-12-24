@@ -7,6 +7,11 @@ from threading import Barrier
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
+
 from app.api.routes.inventory import add_movement, create_card, delete_card
 from app.api.schemas import InventoryCardCreate, InventoryMovementCreate
 from app.db.models import (
@@ -17,10 +22,6 @@ from app.db.models import (
     InventoryItem,
     InventoryMovement,
 )
-from fastapi import HTTPException
-from sqlalchemy import create_engine, func, select, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.orm import sessionmaker
 
 
 @pytest.fixture

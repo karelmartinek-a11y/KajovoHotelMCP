@@ -2,8 +2,8 @@ import json
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
 from collections.abc import Callable
+from datetime import datetime, timezone
 from http.cookiejar import CookieJar
 
 ResponseData = dict[str, object] | list[dict[str, object]] | None

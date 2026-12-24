@@ -1,4 +1,3 @@
-from app.security.web_access import module_manager
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -15,16 +14,17 @@ from app.api.schemas import (
     ReservationRequirementConfirm,
 )
 from app.config import get_settings
-from app.db.session import get_db
 from app.db.models import ReceptionRoomChange
+from app.db.session import get_db
 from app.security.rbac import module_access_dependency
+from app.security.web_access import module_manager
 from app.services.housekeeping import (
     BetterHotelHousekeepingClient,
     BetterHotelHousekeepingError,
     HousekeepingRoomStatusConflict,
 )
-from app.services.reservation_amenities import change_amenity, enrich_overview
 from app.services.housekeeping_reservations import reservation_details
+from app.services.reservation_amenities import change_amenity, enrich_overview
 
 router = APIRouter(
     prefix="/api/v1/housekeeping",

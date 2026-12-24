@@ -1,4 +1,3 @@
-from app.security.web_access import module_manager
 import re
 from datetime import date, datetime, time
 from io import BytesIO
@@ -34,6 +33,7 @@ from app.db.models import (
 from app.db.session import get_db
 from app.security.auth import preferred_locale_for_session
 from app.security.rbac import module_access_dependency, parse_identity, require_permission
+from app.security.web_access import module_manager
 from app.services.breakfast import lighting
 from app.services.breakfast.diets import DIET_KEYS, change_diet, enrich_orders, reservation_ids
 from app.services.breakfast.sync import (

@@ -1,6 +1,6 @@
-import pytest
 from pathlib import Path
 
+import pytest
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect
@@ -24,6 +24,7 @@ def test_alembic_has_single_head() -> None:
 
 def test_cml_push_migration_retains_legacy_keys_without_authorizing_them(tmp_path, monkeypatch):
     from sqlalchemy import create_engine, text
+
     from app.config import get_settings
     database = tmp_path / 'cml-push.db'
     monkeypatch.setenv('KAJOVO_API_DATABASE_URL', f'sqlite:///{database}')
@@ -204,6 +205,7 @@ def test_cml_profile_upgrade_preserves_native_data_and_immutable_receipt(tmp_pat
     import pytest
     from sqlalchemy import text
     from sqlalchemy.orm import Session
+
     from app.db.models import PortalUser, PortalUserRole
 
     database = tmp_path / "cml-profile.db"

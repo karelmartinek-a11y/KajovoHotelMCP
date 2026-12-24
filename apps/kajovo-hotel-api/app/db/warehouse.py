@@ -6,8 +6,8 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import URL, create_engine, make_url, text
-from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.config import get_settings
 from app.db.models import (

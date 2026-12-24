@@ -1,4 +1,20 @@
-# Interní webový chat
+# Interní webový chat po předání do CML
+
+Soukromou komunikaci mezi zaměstnanci a administrátory zajišťuje CML.
+[Záznam předání a testů](CML_UI_COMPLETION.md) popisuje přístup k historii,
+kontrolu účastníků a čtení konverzace.
+
+Předchozí odkazy `/chat` a `/admin/chat` v Hotelu vedou i po přihlášení
+na stránku 404. V nabídce není odkaz na původní chat. Hotel neposkytuje
+adresář ani konverzace pod `/api/v1/chat` a nespouští původní rozesílání.
+Tento stav kontrolují `apps/kajovo-hotel-api/tests/test_chat_api.py` a
+`pnpm ci:e2e-smoke` nad odděleným testovacím prostředím.
+
+## Podklady předchozího řešení
+
+Následující popis dokumentuje dřívější podobu služby pro audit.
+Jeho instalační pokyny se na současný Hotel nevztahují.
+
 
 Portál a webová administrace sdílejí soukromé konverzace 1:1. Účastníci jsou určeni serverovou relací. Adresář zahrnuje aktivní uživatelské účty mimo přihlášeného a administrační identitu; administrační profil se propojí s aktivním admin účtem stejného e-mailu. Deaktivovaný nebo smazaný účet se nenabízí pro nové konverzace, jeho uložená historie zůstává druhému účastníkovi dostupná.
 

@@ -172,7 +172,9 @@ def test_report_migration_preserves_source_rows_and_photo_metadata():
 
 def test_reception_does_not_follow_local_role_or_other_hotel_modules():
     from types import SimpleNamespace
+
     from fastapi import HTTPException
+
     from app.api.routes.recepce import require_reception
     from app.security.web_access import path_module
 
@@ -192,6 +194,7 @@ def test_reception_does_not_follow_local_role_or_other_hotel_modules():
 def test_reception_http_routes_require_signed_context(monkeypatch):
     from fastapi import FastAPI, Request
     from fastapi.testclient import TestClient
+
     from app.api.routes import recepce
 
     app = FastAPI()

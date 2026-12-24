@@ -11,12 +11,10 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
-from app.db.models import (
-    BreakfastOrder,
-    BreakfastWhatsappDelivery as Delivery,
-    BreakfastWhatsappRun as Run,
-    BreakfastWhatsappSettings as Schedule,
-)
+from app.db.models import BreakfastOrder
+from app.db.models import BreakfastWhatsappDelivery as Delivery
+from app.db.models import BreakfastWhatsappRun as Run
+from app.db.models import BreakfastWhatsappSettings as Schedule
 from app.db.session import SessionLocal
 from app.services.breakfast.sync import BetterHotelBreakfastClient
 from app.services.breakfast.whatsapp_client import NotificationClient, NotificationUnavailable

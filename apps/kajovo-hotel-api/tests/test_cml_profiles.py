@@ -150,6 +150,7 @@ def test_actual_postgres_two_workers_leave_one_profile_and_receipt():
     import os
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+
     from sqlalchemy import text
     from sqlalchemy.engine import make_url
 

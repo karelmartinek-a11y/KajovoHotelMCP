@@ -1,7 +1,6 @@
 import asyncio
 import contextlib
 import os
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -18,14 +17,14 @@ from app.api.routes.auth import router as auth_router
 from app.api.routes.breakfast import router as breakfast_router
 from app.api.routes.breakfast_whatsapp import router as breakfast_whatsapp_router
 from app.api.routes.device import router as device_router
+from app.api.routes.egg_orders import router as egg_orders_router
 from app.api.routes.health import router as health_router
 from app.api.routes.housekeeping import router as housekeeping_router
-from app.api.routes.recepce import router as recepce_router
-from app.api.routes.egg_orders import router as egg_orders_router
 from app.api.routes.inventory import router as inventory_router
 from app.api.routes.issues import router as issues_router
 from app.api.routes.lost_found import router as lost_found_router
 from app.api.routes.profile import router as profile_router
+from app.api.routes.recepce import router as recepce_router
 from app.api.routes.settings import router as settings_router
 from app.api.routes.users import router as users_router
 from app.config import get_settings
@@ -192,6 +191,7 @@ def create_app() -> FastAPI:
 
 
     from pathlib import Path
+
     from app.security.cml_web import CmlWebBoundary
     from app.services.cml_identity import resolve_identity
     app.add_middleware(

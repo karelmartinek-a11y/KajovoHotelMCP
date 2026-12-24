@@ -9,7 +9,6 @@ import re
 from datetime import timezone
 
 from sqlalchemy import and_, or_, select
-
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.db.models import CmlWebRequest

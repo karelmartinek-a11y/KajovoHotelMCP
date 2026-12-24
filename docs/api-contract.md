@@ -2,7 +2,7 @@
 
 This repository keeps the API contract deterministic by generating artifacts directly from the FastAPI app source.
 
-The contract includes `/api/v1/chat`. Chat identities come from the authenticated server session, and every conversation operation checks participant membership. See `docs/internal-chat.md` for Web Push deployment settings and delivery behavior.
+CML owns internal messaging after the history handover. Hotel no longer exposes `/api/v1/chat`, its web inbox or its chat push sender. The [retirement checks](internal-chat.md) cover the portal, administration and API.
 
 Voice Core uses `/api/v1/admin/voice-core` with admin session/CSRF enforcement. Configuration uses a monotonic revision; key writes never return the key, and session creation returns only SDP and the selected model. See [Voice Core](voice-core.md).
 

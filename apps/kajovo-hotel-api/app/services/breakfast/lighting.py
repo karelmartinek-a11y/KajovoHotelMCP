@@ -7,8 +7,8 @@ import stat
 from pathlib import Path
 
 from mcp import ClientSession
-from mcp.types import CallToolResult
 from mcp.client.streamable_http import streamablehttp_client
+from mcp.types import CallToolResult
 
 CONFIG = Path("/app/data/credentials/breakfast-lighting.json")
 TOOL = "hotel_breakfast_lighting"

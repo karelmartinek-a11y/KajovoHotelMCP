@@ -114,6 +114,7 @@ def validate_profile(value):
 
 def create_profile(db, value):
     import secrets
+
     from app.db.models import PortalUserRole
     from app.security.passwords import hash_password
 

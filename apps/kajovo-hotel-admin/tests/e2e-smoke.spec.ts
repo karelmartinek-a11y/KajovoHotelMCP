@@ -80,7 +80,7 @@ test('uživatelé mají oddělený editor, validace, zachování konceptu a resp
   } finally { await request.delete(`/api/v1/users/${user.id}`, { headers: { 'x-csrf-token': csrf } }); }
 });
 
-test('zaměstnanec a administrátor si vymění zprávu a stav přečtení se obnoví na mobilu i desktopu', async ({ browser, page, request }) => {
+test('po předání chatu do CML nenabízí Hotel zprávy v portálu, v administraci ani v API', async ({ browser, page, request }) => {
   const credentials = getAdminCredentials();
   expect((await request.post('/api/auth/admin/login', { data: credentials })).ok()).toBeTruthy();
   const adminState = await request.storageState();
@@ -110,62 +110,23 @@ test('zaměstnanec a administrátor si vymění zprávu a stav přečtení se ob
     await expect(portalIcons.first()).toBeVisible();
     await expect.poll(() => portalIcons.first().evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBeTruthy();
     await employeePage.screenshot({ path: '/tmp/kajovo-portal-footer-icons.png' });
-    await employeePage.getByRole('button', { name: new RegExp(credentials.email, 'i') }).click();
-    await expect(employeePage).toHaveURL(/\/chat\/\d+$/);
-    await expect(employeePage.locator('.k-chat-sidebar')).toBeHidden();
-    await expect(employeePage.getByLabel('Napište zprávu')).toBeVisible();
-    expect(await employeePage.locator('.k-chat-compose').evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const navigation = document.querySelector('.k-bottom-nav')!.getBoundingClientRect();
-      return rect.top >= 0 && rect.bottom <= navigation.top;
-    })).toBeTruthy();
-    await employeePage.setViewportSize({ width: 844, height: 390 });
-    await expect(employeePage.getByLabel('Napište zprávu')).toBeVisible();
-    expect(await employeePage.locator('.k-chat-compose').evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const navigation = document.querySelector('.k-bottom-nav')!.getBoundingClientRect();
-      return rect.top >= 0 && rect.bottom <= navigation.top;
-    })).toBeTruthy();
-    await employeePage.getByLabel('Napište zprávu').fill('Zpráva z mobilního portálu');
-    await expect(employeePage.getByLabel('Napište zprávu')).toBeFocused();
-    await employeePage.getByRole('button', { name: 'Odeslat' }).click();
-    const ownBubble = employeePage.locator('.k-chat-bubble.is-own').last();
-    await expect(ownBubble).toContainText('Zpráva z mobilního portálu');
-    await expect(ownBubble).toContainText('Odesláno');
-    await employeePage.locator('.k-chat-back').click({ timeout: 5_000 });
-    await employeePage.waitForURL((url) => url.pathname === '/chat', { timeout: 5_000 });
-    await expect(employeePage.locator('.k-chat-sidebar')).toBeVisible();
-    await employeePage.setViewportSize({ width: 390, height: 844 });
-    await employeePage.locator('.k-chat-sidebar .k-chat-person').first().click();
-    await employeePage.waitForURL((url) => /\/chat\/\d+$/.test(url.pathname));
-    await expect(employeePage.getByLabel('Napište zprávu')).toBeVisible();
-
+    // The inbox and sending now belong to CML. The retired Hotel routes must
+    // resolve to the authenticated not-found page for both kinds of user.
     await page.context().addCookies(adminState.cookies);
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/admin/chat');
-    const conversation = page.getByRole('link').filter({ hasText: displayName });
-    await expect(conversation).toBeVisible();
-    await expect(conversation.locator('.k-chat-unread')).toHaveText('1');
-    await conversation.click();
-    await expect(page.getByLabel(displayName).getByText('Zpráva z mobilního portálu')).toBeVisible();
-    await page.screenshot({ path: '/tmp/kajovo-chat-desktop.png' });
-    for (const size of [{ width: 834, height: 1112 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
-      await page.setViewportSize(size);
-      await expect(page.getByTestId('admin-bottom-navigation')).toBeVisible();
-      await expect(page.getByTestId('chat-page')).toBeVisible();
-      await expect(page.getByLabel('Napište zprávu')).toBeVisible();
-      expect(await page.locator('.k-chat-compose').evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        const navigation = document.querySelector('.k-bottom-nav')!.getBoundingClientRect();
-        return rect.top >= 0 && rect.bottom <= navigation.top;
-      })).toBeTruthy();
-      if (size.width === 390) await page.screenshot({ path: '/tmp/kajovo-chat-phone.png' });
-      if (size.width === 844) await page.screenshot({ path: '/tmp/kajovo-chat-admin-landscape.png' });
+    for (const [client, route, fallback] of [
+      [employeePage, '/chat', '/404'],
+      [page, '/admin/chat', '/admin/404'],
+    ] as const) {
+      for (const suffix of ['', '/1']) {
+        await client.goto(route + suffix);
+        await expect(client).toHaveURL(url => url.pathname === fallback);
+        await expect(client.getByRole('heading', { name: '404', exact: true })).toBeVisible();
+        await expect(client.getByLabel('Napište zprávu')).toHaveCount(0);
+        await expect(client.locator('a[href$="/chat"]')).toHaveCount(0);
+      }
     }
-    await expect.poll(async () => (await employeePage.locator('.k-chat-bubble.is-own').last().innerText()).includes('Přečteno'), { timeout: 10_000 }).toBeTruthy();
-    for (const width of [1440, 834, 390]) {
-      await page.setViewportSize({ width, height: width === 834 ? 1112 : 844 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    for (const path of ['/api/v1/chat/directory', '/api/v1/chat/conversations']) {
+      expect((await request.get(path)).status()).toBe(404);
     }
   } finally {
     await employeeContext.close();
@@ -204,8 +165,7 @@ test('pokoje mají provozní pořadí, čtyři dlaždice na mobilu, spodní deta
     if (size.width <= 390) {
       await expect(page.getByTestId('admin-bottom-navigation').getByRole('link', { name: 'Profil' })).toBeVisible();
       const chatLink = page.getByTestId('admin-bottom-navigation').getByRole('link', { name: /^Chat(?: \d+\+? nepřečtených)?$/ });
-      await expect(chatLink).toBeVisible();
-      await expect(chatLink).toHaveAttribute('href', '/admin/chat');
+      await expect(chatLink).toHaveCount(0);
       await page.getByTestId('admin-bottom-navigation').getByRole('link', { name: 'Přehled' }).click();
       await expect(page.getByTestId('dashboard-page')).toBeVisible();
       await page.goto('/admin/pokojska');
@@ -216,7 +176,7 @@ test('pokoje mají provozní pořadí, čtyři dlaždice na mobilu, spodní deta
       expect(boxes.slice(0, 4).every((box) => Math.abs(box.y - boxes[0].y) < 2)).toBeTruthy();
       expect(boxes[4].y).toBeGreaterThan(boxes[0].y + boxes[0].h);
     }
-    expect(boxes.every((box) => box.h === 122)).toBeTruthy();
+    expect(boxes.every((box) => box.h === 132)).toBeTruthy();
     expect(boxes.every((box) => Math.abs(box.w - boxes[0].w) < 1)).toBeTruthy();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
     await page.screenshot({ path: `/tmp/kajovo-rooms-${size.width}.png`, fullPage: false });
@@ -448,7 +408,7 @@ test('admin razítka pokojů mají vlastní barvy a pevný mobilní detail', asy
     await expect(card.locator('.k-hk-reservation__country').first()).toHaveAttribute('title', 'Česko');
     await expect(card.locator('.k-hk-country-flag')).toHaveCount(2);
     await expect(card.locator('.k-hk-reservation__name').first()).toHaveText(stay.guests[0].name);
-    expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(122);
+    expect(await card.evaluate(el => el.getBoundingClientRect().height)).toBe(132);
     await expect(card.locator('[data-stay-kind="departure"]')).toHaveCSS('background-color','rgb(104, 107, 115)');
     await expect(card.locator('[data-stay-kind="arrival"]')).toHaveCSS('background-color','rgb(84, 173, 241)');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);

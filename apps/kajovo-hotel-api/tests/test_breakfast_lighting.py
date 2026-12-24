@@ -1,7 +1,7 @@
+import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from mcp.types import CallToolResult, TextContent
-import pytest
 
 from app.api.routes import breakfast
 from app.services.breakfast import lighting

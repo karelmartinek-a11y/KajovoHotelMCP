@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from fastapi import Depends, HTTPException, Request, status
+
 from app.security.web_access import module_manager, warehouse_module
 
 Role = str

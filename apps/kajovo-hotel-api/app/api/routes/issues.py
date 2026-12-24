@@ -14,7 +14,6 @@ from app.api.schemas import (
     MediaPhotoRead,
 )
 from app.config import get_settings
-from app.security.web_access import module_manager
 from app.db.models import Issue, IssuePhoto
 from app.db.session import get_db
 from app.media.storage import MediaStorage
@@ -24,6 +23,7 @@ from app.security.rbac import (
     parse_identity,
     require_actor_type,
 )
+from app.security.web_access import module_manager
 
 router = APIRouter(
     prefix="/api/v1/issues",

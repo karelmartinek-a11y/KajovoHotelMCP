@@ -1,9 +1,9 @@
 """Current Hotel roles are resolved locally, never supplied by browser state."""
 from app.config import get_settings
-from app.security.web_access import grant_permissions, native_warehouse_permissions
 from app.db.models import PortalUser
 from app.security.cml_assertion import AssertionDenied, central_administrator, central_settings
 from app.security.rbac import ROLE_PERMISSIONS, normalize_role
+from app.security.web_access import grant_permissions, native_warehouse_permissions
 
 
 def resolve_identity(db, claims, selected_role):

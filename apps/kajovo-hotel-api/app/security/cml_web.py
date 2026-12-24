@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import asyncio
-import re
 import hmac
 import json
 import mimetypes
 import os
+import re
 import time
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -15,10 +15,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.responses import FileResponse, JSONResponse
 
-from app.security.cml_assertion import AssertionDenied, central_settings, WebVerifier, central_administrator
-from app.security.cml_requests import WebRequests, ReceiptFault, owner_key, request_id
+from app.security.cml_assertion import (
+    AssertionDenied,
+    WebVerifier,
+    central_administrator,
+    central_settings,
+)
+from app.security.cml_requests import ReceiptFault, WebRequests, owner_key, request_id
 from app.security.hotel_mcp_consent import consent as hotel_consent
 from app.security.web_access import path_module
+
 
 def central_write_authorized(claims):
     """Accept an authenticated owner policy or the original fresh verification."""

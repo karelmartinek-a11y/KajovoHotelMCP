@@ -242,6 +242,7 @@ def test_native_mutation_receipt_survives_reply_loss_and_rechecks_current_permis
 def test_native_receipt_admission_is_shared_between_workers(tmp_path, monkeypatch):
     import asyncio
     from concurrent.futures import ThreadPoolExecutor
+
     from app.db.models import Base
     key,jwks=fixture_key()
     public=tmp_path/'worker-public.json'

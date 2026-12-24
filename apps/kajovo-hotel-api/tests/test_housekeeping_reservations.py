@@ -7,7 +7,6 @@ from app.services.housekeeping import BetterHotelHousekeepingClient, _stay_read
 from app.services.housekeeping_reservations import guest_age, reservation_details
 from tests.test_housekeeping import FakeHousekeepingClient, _reservation
 
-
 DAY = date(2026, 10, 3)
 
 

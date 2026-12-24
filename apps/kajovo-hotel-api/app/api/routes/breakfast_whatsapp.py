@@ -9,11 +9,9 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import (
-    BreakfastWhatsappDelivery as Delivery,
-    BreakfastWhatsappRun as Run,
-    BreakfastWhatsappSettings as Schedule,
-)
+from app.db.models import BreakfastWhatsappDelivery as Delivery
+from app.db.models import BreakfastWhatsappRun as Run
+from app.db.models import BreakfastWhatsappSettings as Schedule
 from app.db.session import get_db
 from app.security.rbac import module_access_dependency, require_actor_type
 from app.services.breakfast.whatsapp import PRAGUE, aware, fetch_plan, message_text, next_occurrence

@@ -137,8 +137,9 @@ def test_confirmation_reactivates_native_removed_marker_only_with_current_versio
 def test_confirmation_http_contract_persists_and_isolates_other_reservation(db, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from app.db.session import get_db
     from sqlalchemy import select
+
+    from app.db.session import get_db
     app = FastAPI()
     app.add_api_route('/reservations/{reservation_id}/requirements/{kind}/confirm', housekeeping.confirm_reservation_requirement, methods=['POST'])
     app.dependency_overrides[get_db] = lambda: db

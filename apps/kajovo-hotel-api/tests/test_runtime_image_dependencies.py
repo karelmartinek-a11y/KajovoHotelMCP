@@ -23,6 +23,7 @@ def test_metadata_layers_require_exact_image_ids_and_have_no_run_commands():
     import importlib.util
     import json
     from pathlib import Path
+
     import pytest
 
     root = Path(__file__).resolve().parents[3]
