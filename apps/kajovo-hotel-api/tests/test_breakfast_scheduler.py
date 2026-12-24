@@ -1,4 +1,5 @@
 import json
+import logging
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -13,9 +14,10 @@ from app.services.breakfast import scheduler
 @pytest.mark.parametrize("writable", [True, False])
 @pytest.mark.parametrize("available", [True, False])
 def test_scheduler_records_empty_page_or_provider_failure(monkeypatch, tmp_path, caplog, available, writable):
-    # Importing app.main installs the application's own root logging handlers.
-    monkeypatch.setattr(scheduler.log, "handlers", [caplog.handler])
-    monkeypatch.setattr(scheduler.log, "propagate", False)
+    # Alembic can disable already registered loggers in the full test process.
+    logger = logging.Logger(scheduler.log.name)
+    logger.addHandler(caplog.handler)
+    monkeypatch.setattr(scheduler, "log", logger)
     output = tmp_path / "runtime"
     if not writable:
         output.write_text("unchanged")
