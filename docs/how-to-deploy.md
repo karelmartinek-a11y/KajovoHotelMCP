@@ -39,3 +39,18 @@ Přesný mechanismus, odmítnuté stavy a matice dopadů jsou v
 Pomocný nespouštěný snapshot kontejner přepisuje zděděné Compose project/service labely na prázdné; výměna API jej nesmí převzít ani odstranit. Docker test ověřuje skutečnou Compose výměnu i GC.
 
 Snapshot runtime má po celou výměnu API vlastní dočasný image tag a nespouštěný kontejner; tag drží adresovatelnost původního image při přesměrování build tagu a kontejner jej chrání před image GC. EXIT trap odstraní oba dočasné objekty.
+
+### Ověření rozsahu při úpravě importů a testů Hotelu
+
+Změna `74ebe9fb` upravuje jen importy API, jeho testy, prohlížečové
+testy administrace a dokumentaci. Všechny cesty z rozsahu od `15469a3c`
+ověř pomocí `select_scope` před nasazením. Pro tento rozsah platí
+`Hotel-Deploy-Scope: api-admin`. V administraci se ověřuje přístup
+ke čtení uživatelů bez založení účtu, resetu hesla nebo odeslání e-mailu.
+Čistě technická úprava nemění pravidla směn, snídaní ani oprávnění.
+Pokud se změnil základ nebo obsah nasazení, vyhodnoť rozsah znovu.
+
+Při sestavení porovnej zdroj s obsahem běžícího kontejneru včetně
+připojených souborů. Před výměnou zachovej jejich zdroje, soubory Compose,
+svazky a možnost návratu. Po výměně porovnej skutečně načtené soubory
+se sestaveným artefaktem. Starší připojený soubor může zakrýt obsah image.
