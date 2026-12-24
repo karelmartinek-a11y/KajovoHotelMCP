@@ -34,3 +34,13 @@ včetně do 5:00 platí bližší termín, tedy dvě hodiny po zapnutí. Žárov
 nadále umožňuje okamžitý ruční návrat a opakované prosazení termín nemění.
 
 V přehledu KájovoCML zůstává při výdeji i vrácení výdeje otevřený stejný den a stejná pozice v seznamu. Po ověření zápisu se mění stav pokoje, tlačítka a počty vydaných a zbývajících porcí. Automatická obnova dat neotevírá stránku znovu.
+
+### Opakování změny osobní diety
+
+Stejný identifikátor operace vrátí původní účtenku pouze pro stejnou
+objednávku, den účinnosti, aktéra, rezervaci, hosta, revizi a příznaky.
+Změněný cíl vrací 409 bez dalšího zápisu. Událost a vazba ID operace
+na objednávku v auditu vznikají v jedné transakci. Vazba neobsahuje
+jméno hosta ani dietu. U starších účtenek bez vazby musí být v původním
+dni jednoznačně dohledatelná právě daná objednávka pro hosta a pobyt.
+Původní stav lze číst přes reception_receipt.

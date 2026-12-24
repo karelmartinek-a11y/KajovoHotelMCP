@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from app.db.models import BreakfastOrder, GuestBreakfastDiet
+from app.db.models import AuditTrail, BreakfastOrder, GuestBreakfastDiet
 from app.services.breakfast.diets import reservation_ids
 
 KINDS = ("lactose", "gluten", "pork")
@@ -75,7 +75,11 @@ def set_diet(db, order_id, p, actor, day):
     oid = str(p.operation_id)
     values = {k: getattr(p, k) for k in KINDS}
 
+    resource = f"breakfast/{order_id}/diet"
+
     def receipt(ev):
+        if ev.effective != day:
+            raise HTTPException(409, "Změna patří jinému dni.")
         if (ev.actor, ev.reservation_id, ev.guest_id, ev.revision) != (
             actor,
             p.reservation_id,
@@ -83,6 +87,25 @@ def set_diet(db, order_id, p, actor, day):
             p.revision + 1,
         ) or any(getattr(ev, k) != v for k, v in values.items()):
             raise HTTPException(409, "Změna má jiný obsah.")
+        targets = db.scalars(
+            select(AuditTrail.resource).filter_by(
+                module="breakfast", action="guest_diet", request_id=oid
+            )
+        ).all()
+        if targets:
+            matches_order = targets == [resource]
+        else:
+            # Older receipts predate the atomic order binding. Require one
+            # unambiguous order for this guest and stay on the original day.
+            orders = db.scalars(select(BreakfastOrder).filter_by(service_date=day))
+            matches_order = [
+                order.id
+                for order in orders
+                for guest in people(db, order)
+                if guest["reservation_id"] == ev.reservation_id and guest["guest_id"] == ev.guest_id
+            ] == [order_id]
+        if not matches_order:
+            raise HTTPException(409, "Účtenka nepotvrzuje tuto objednávku.")
         return dict(operation_id=oid, effective=ev.effective, revision=ev.revision, **values)
 
     old = db.scalar(select(GuestBreakfastDiet).filter_by(operation_id=oid))
@@ -108,6 +131,19 @@ def set_diet(db, order_id, p, actor, day):
             actor=actor,
             recorded_at=datetime.now(timezone.utc),
             **values,
+        )
+    )
+    # Store only the order binding here, never the guest or diet details.
+    db.add(
+        AuditTrail(
+            request_id=oid,
+            actor=actor,
+            actor_id=actor,
+            actor_role="",  # Only the subject, not a local role, is supplied by both channels.
+            module="breakfast",
+            action="guest_diet",
+            resource=resource,
+            status_code=200,
         )
     )
     try:
