@@ -151,6 +151,7 @@ function startBackend(port, envOverrides = {}) {
     KAJOVO_API_ADMIN_PASSWORD: adminCredentials.password,
     KAJOVO_API_ADMIN_EMAIL: adminCredentials.email,
     KAJOVO_API_ENVIRONMENT: "test",
+    KAJOVO_API_BREAKFAST_SCHEDULER_ENABLED: "false",
     PLAYWRIGHT_API_PORT: String(port),
     ...envOverrides,
   };

@@ -40,6 +40,7 @@ const apiEnv = [
   `KAJOVO_API_SMTP_ENABLED=false`,
   `KAJOVO_API_SMTP_CAPTURE_PATH=${shellQuote(smokeSmtpCapturePath)}`,
   `KAJOVO_API_ENVIRONMENT=test`,
+  `KAJOVO_API_BREAKFAST_SCHEDULER_ENABLED=false`,
   `KAJOVO_API_ADMIN_EMAIL=${shellQuote(adminEmail)}`,
   `KAJOVO_API_ADMIN_PASSWORD=${shellQuote(adminPassword)}`,
 ].join(' ');
@@ -50,6 +51,7 @@ const apiEnvWin = [
   `$env:KAJOVO_API_SMTP_ENABLED='false'`,
   `$env:KAJOVO_API_SMTP_CAPTURE_PATH=${powerShellQuote(smokeSmtpCapturePath)}`,
   `$env:KAJOVO_API_ENVIRONMENT='test'`,
+  `$env:KAJOVO_API_BREAKFAST_SCHEDULER_ENABLED='false'`,
   `$env:KAJOVO_API_ADMIN_EMAIL=${powerShellQuote(adminEmail)}`,
   `$env:KAJOVO_API_ADMIN_PASSWORD=${powerShellQuote(adminPassword)}`,
 ].join('; ');
