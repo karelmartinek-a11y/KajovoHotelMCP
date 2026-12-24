@@ -27,9 +27,11 @@
 Voice Core ukládá ciphertext pod samostatným `KAJOVO_API_VOICE_MASTER_KEY`. Volitelný stejnojmenný GitHub secret se přenáší pouze do API runtime; chybějící hodnota nepřepisuje existující serverový master klíč. Jeho změna vyžaduje opětovné zadání OpenAI klíče nebo naplánovanou migraci ciphertextu. Pouhé vytvoření pracovní větve funkci nenasazuje; hlasový smoke v CI není placený. Viz [Voice Core](voice-core.md).
 
 
-## Automatický API/admin deploy
+## Nasazení API a administrace v CML
 
-Úspěšný push CI pro stále aktuální `main` spouští GitHub deploy. Trailer
+GitHub Actions pro testy a nasazení zůstávají vypnuté. Ověř aktuální
+`main` v povoleném vývojovém prostředí a nasaď přes SSH podle [AGENTS.md](../AGENTS.md).
+Trailer
 `Hotel-Deploy-Scope: api-admin` omezuje výměnu na API/admin bez restartu webu,
 PostgreSQL nebo ostatních služeb. Úplný chráněný snapshot používá stávající
 Docker přístup deploy účtu, bez změny sudo, skupin, ACL či práv konfigurace.
@@ -39,6 +41,19 @@ Přesný mechanismus, odmítnuté stavy a matice dopadů jsou v
 Pomocný nespouštěný snapshot kontejner přepisuje zděděné Compose project/service labely na prázdné; výměna API jej nesmí převzít ani odstranit. Docker test ověřuje skutečnou Compose výměnu i GC.
 
 Snapshot runtime má po celou výměnu API vlastní dočasný image tag a nespouštěný kontejner; tag drží adresovatelnost původního image při přesměrování build tagu a kontejner jej chrání před image GC. EXIT trap odstraní oba dočasné objekty.
+
+### Čtecí přejímka správy Hotelu v CML
+
+Správcem Hotelu je hlavní správce KájovoCML. V jeho ověřené relaci otevři
+`/#hotel` a zkontroluj „Hotel · přehled správce“, provozní údaje a přístupné
+agendy. V téže správní roli otevři `/#users` a ověř načtení seznamu a akcí
+správy účtů. Při čtecí kontrole žádnou změnu neprováděj.
+
+CML podepisuje požadavky na profily a konkrétní účty. Zachovej omezení cest
+v `app/security/cml_web.py`. Samostatný přihlašovací skript původního portálu
+`verify_live_admin_users_smoke.mjs` se při přejímce CML nepoužívá. Nevytvářej
+další správcovský účet a nepředávej Hotelu heslo ani přihlašovací token CML.
+Bez ověření musí veřejné rozhraní správu účtů odmítnout.
 
 ### Ověření rozsahu při úpravě importů a testů Hotelu
 
