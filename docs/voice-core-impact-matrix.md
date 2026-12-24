@@ -11,6 +11,5 @@
 | Fixtures, selectors and text | Update | Test-only providers, responsive Voice Console, Czech labels, exact internal-chat selectors |
 | Build and runtime | Update | Workspace, Python installation, Docker, master-key injection, microphone policy |
 | Production deployment and merge | Verify unchanged | This delivery is a working branch; no merge or production deploy |
-| Native Android voice | Not relevant | Admin-only feature; Android has no admin scope; auth permission parsing checked |
 
 No existing business behavior is removed. Test fakes exist only in isolated test hosts.

@@ -26,7 +26,7 @@ Oznámení nálezu používá výsledný uložený čas a původní transakční
 | Komentáře a instrukce | Upřesnit AGENTS; žádný nový provozní přepínač |
 | Fixtures a překlady | Pouze syntetická data; existující texty a překlady zůstávají pro seznam/detail a nativní klienty |
 | CML nápověda | Vlastní `kajovocmlnglite/public/library/help.json`: odpovídající pole a automatický čas ve čtyřech pohledech vytvoření/úpravy |
-| OpenAPI a klient | Regenerovat schéma a sdílený klient; zachovat kompatibilní explicitní vstupy Androidu |
+| OpenAPI a klient | Regenerovat schéma a sdílený klient; zachovat kompatibilní explicitní vstupy API |
 | Build a deploy | Pouze vlastní API image; beze změny DB, grantů a ostatních služeb |
 
 Produkční ověření je čtecí kontrola formuláře a nasazeného artefaktu.

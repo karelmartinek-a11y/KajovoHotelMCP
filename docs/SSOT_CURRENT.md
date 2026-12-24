@@ -14,7 +14,7 @@
 
 - API registruje routy `auth`, `app_meta`, `health`, `reports`, `breakfast`, `housekeeping`, `device`, `lost_found`, `issues`, `inventory`, `users`, `settings`, `profile`, `chat`, `voice_core` a `voice_memory`.
 - Autentizace běží přes session cookie `kajovo_session` a CSRF cookie `kajovo_csrf` s hlavičkou `x-csrf-token`.
-- Nová webová přihlášení portálu i administrace obnovují session pouze po uživatelské aktivitě přes CSRF chráněný `POST /api/auth/activity`. Po 48 hodinách bez aktivity session vyprší; běžné načítání dat dobu neprodlužuje. Skrytá karta nekontroluje vypršení relace. Portál po opětovném přihlášení vrátí uživatele na původní interní cestu. Starší session zůstanou platné do svého původního vypršení bez obnovování a nativní Android používá původní samostatný režim.
+- Nová webová přihlášení portálu i administrace obnovují session pouze po uživatelské aktivitě přes CSRF chráněný `POST /api/auth/activity`. Po 48 hodinách bez aktivity session vyprší; běžné načítání dat dobu neprodlužuje. Skrytá karta nekontroluje vypršení relace. Portál po opětovném přihlášení vrátí uživatele na původní interní cestu. Starší session zůstanou platné do svého původního vypršení bez obnovování.
 - Portál používá `cs`, `en` a `uk`, s preferencí uloženou u účtu přes `PATCH /api/auth/locale`. Přihlašovací stránka začíná vždy česky. Administrace zůstává česky. PDF exporty portálu používají jazyk účtu.
 - RBAC kontrakt je sdílený mezi backendem a frontendy přes `packages/shared/src/rbac.ts`.
 - Produkční compose stack používá `infra/compose.prod.yml` a host override `infra/compose.prod.hotel-hcasc.yml`.
@@ -30,7 +30,7 @@
 
 - `pnpm ci:gates` / `python3.11 scripts/release_gate.py`: úplný plán bez přeskakování; jednotlivé příkazy definuje `check_plan()`.
 - Produkční image a proxy ověřuje samostatný `api-runtime-image` job.
-- Rozsáhlé smoke a vizuální sady se spouštějí podle změny modulu, Android zůstává samostatný.
+- Rozsáhlé smoke a vizuální sady se spouštějí podle změny modulu.
 - Live ověření deploye používá `scripts/verify_live_breakfast_overview.mjs`, `scripts/verify_live_housekeeping_rooms.mjs`, `scripts/verify_live_admin_login.mjs` a `scripts/verify_live_admin_users_smoke.mjs`.
 
 - KajaVoiceHA/SmartPlan implementace, routy a panely jsou odstraněné: [provozní stav](SMART_CONNECTOR_RETIREMENT.md). Historická databázová metadata a původní ID zůstávají zachované.

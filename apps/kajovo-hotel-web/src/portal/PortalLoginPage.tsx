@@ -7,24 +7,6 @@ type PortalLoginPageProps = {
   initialError?: string | null;
 };
 
-type InstalledRelatedApp = { id?: string; version?: string };
-type RelatedAppsNavigator = Navigator & { getInstalledRelatedApps?: () => Promise<InstalledRelatedApp[]> };
-type AndroidRelease = { version: string; version_code: number; download_url: string };
-
-function compareVersions(left: string, right: string): number | null {
-  const parse = (value: string): number[] | null => {
-    const match = value.match(/(\d+)\.(\d+)\.(\d+)/);
-    return match ? match.slice(1).map(Number) : null;
-  };
-  const a = parse(left);
-  const b = parse(right);
-  if (!a || !b) return null;
-  for (let index = 0; index < 3; index += 1) {
-    if (a[index] !== b[index]) return a[index] > b[index] ? 1 : -1;
-  }
-  return 0;
-}
-
 async function readLoginError(response: Response, fallback: string): Promise<string> {
   await response.body?.cancel();
   if (response.status === 401) {
@@ -52,31 +34,6 @@ export function PortalLoginPage({ initialError = null }: PortalLoginPageProps = 
   const [resetOpen, setResetOpen] = React.useState(false);
   const [resetBusy, setResetBusy] = React.useState(false);
   const [resetMessage, setResetMessage] = React.useState<string | null>(null);
-  const [androidRelease, setAndroidRelease] = React.useState<AndroidRelease | null>(null);
-  const [showAndroidDownload, setShowAndroidDownload] = React.useState(true);
-
-  React.useEffect(() => {
-    let active = true;
-    const detect = async (): Promise<void> => {
-      try {
-        const [releaseResponse, installedApps] = await Promise.all([
-          fetch('/api/app/android-release', { credentials: 'include' }),
-          (navigator as RelatedAppsNavigator).getInstalledRelatedApps?.(),
-        ]);
-        if (!releaseResponse.ok) throw new Error('release_unavailable');
-        const release = await releaseResponse.json() as AndroidRelease;
-        const installed = installedApps?.find((app) => app.id === 'cz.hcasc.kajovohotel.app');
-        const comparison = installed?.version ? compareVersions(installed.version, release.version) : null;
-        if (!active) return;
-        setAndroidRelease(release);
-        setShowAndroidDownload(!installed || comparison === null || comparison < 0);
-      } catch {
-        if (active) setShowAndroidDownload(true);
-      }
-    };
-    void detect();
-    return () => { active = false; };
-  }, []);
 
   React.useEffect(() => {
     setError(initialError);
@@ -132,17 +89,6 @@ export function PortalLoginPage({ initialError = null }: PortalLoginPageProps = 
         <p className="k-login-eyebrow">{copy.eyebrow}</p>
         <h1 id="portal-login-title">{t("Vítejte v Kájovo Hotel")}</h1>
         <p className="k-login-copy">{t("Přihlaste se do provozního portálu. Po ověření účtu navážete přesně tam, kde začíná dnešní směna.")}{' '}</p>
-        {showAndroidDownload ? <section className="k-login-download k-login-download--mobile-only" data-testid="android-app-download" aria-labelledby="android-app-download-title">
-          <h2 id="android-app-download-title" className="k-login-download__title">{t("Kájovo Hotel pro Android")}</h2>
-          <p className="k-login-download__copy">{t("Stáhněte si plně nativní aplikaci pro rychlý přístup k hotelovému provozu.")}{' '}</p>
-          <a
-            className="k-button k-login-download__action"
-            href={androidRelease?.download_url ?? '/downloads/kajovo-hotel-android.apk'}
-            download="kajovo-hotel-android.apk"
-            data-testid="android-app-download-link"
-          >{t("Stáhnout aplikaci pro Android")}{' '}</a>
-          <p className="k-login-download__meta">{androidRelease ? t('Verze {version} · instalace APK').replace('{version}', androidRelease.version) : t('Instalace APK')}</p>
-        </section> : null}
         <form className="k-login-form" onSubmit={(event) => void login(event)}>
           <label className="k-login-label" htmlFor="portal-email">{t("Uživatelské jméno")}{' '}</label>
           <input

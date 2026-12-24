@@ -700,15 +700,7 @@ test('portal bez session skonci na loginu a download aplikace je pouze na mobilu
     expect(naturalWidth).toBeGreaterThan(0);
   }
 
-  const appDownload = page.getByTestId('android-app-download');
-  const appDownloadLink = page.getByTestId('android-app-download-link');
-  await expect(appDownloadLink).toHaveAttribute('href', /\/downloads\/kajovo-hotel-android\.apk$/);
-  if ((page.viewportSize()?.width ?? 0) <= 767) {
-    await expect(appDownload).toBeVisible();
-    await expect(appDownloadLink).toBeVisible();
-  } else {
-    await expect(appDownload).toBeHidden();
-  }
+  await expect(page.locator('a[download]')).toHaveCount(0);
 });
 
 test('portal auth endpoint funguje nad realnym API a web admin surface zustava retired', async ({ page, request }, testInfo) => {

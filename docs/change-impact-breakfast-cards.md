@@ -8,7 +8,7 @@
 | 4. Dokumentace a SSOT | Aktualizovat | Aktuální chování a migrace jsou popsané v `docs/module-snidane.md`. |
 | 5. Komentáře a poznámky | Ověřit beze změny | Nebyl nalezen komentář nebo TODO s konfliktním očekáváním mobilní snídaňové karty. |
 | 6. Instrukční soubory | Aktualizovat | `AGENTS.md` doplňuje denní metadata a podobu mobilního pohledu. |
-| 7. Fixture, překlady a selektory | Aktualizovat | Webový smoke fixture poskytuje metadata rezervace; nové popisky jsou přeloženy do angličtiny a ukrajinštiny. Recepční Android spotřebitel denního přehledu ani jeho kontraktu nebyl nalezen. |
+| 7. Fixture, překlady a selektory | Aktualizovat | Webový smoke fixture poskytuje metadata rezervace; nové popisky jsou přeloženy do angličtiny a ukrajinštiny. |
 | 8. Build, kontrakt a produkční validace | Aktualizovat | Přidána migrace `0035`, OpenAPI schéma a generovaný klient; build a produkční kontrola ověřují nové pole. |
 
 Metadata firmy, věkových skupin a pobytu se uchovávají po dnech služby spolu s `breakfast_orders`. Do databáze se neukládá datum narození hosta. Chybějící datum narození je zobrazeno v samostatném součtu „Věk neuveden“, aby součet skupin odpovídal počtu strávníků.

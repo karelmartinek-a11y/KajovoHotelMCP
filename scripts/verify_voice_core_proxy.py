@@ -203,9 +203,8 @@ def main():
                 assert status == 200 and worker == expected_worker, path
                 assert dict(headers).get("Service-Worker-Allowed") == "/"
                 assert len([value for name, value in headers if name.lower() == "cache-control"]) == 1
-            status, _headers, apk = request("/downloads/kajovo-hotel-android.apk")
-            release = json.loads((ROOT / "android/release/android-release.json").read_text())
-            assert status == 200 and hashlib.sha256(apk).hexdigest() == release["sha256"]
+            status, _headers, _ = request("/downloads/withdrawn")
+            assert status == 410
             query_marker, ref_marker = "query-" + uuid.uuid4().hex, "ref-" + uuid.uuid4().hex
             referer = "https://example.invalid/" + ref_marker
             before = len(access_rows())
@@ -290,7 +289,7 @@ def main():
                 "cml_nonce_replay_denied": True, "cml_fresh_html": True,
                 "non_voice_browser_redirects": True, "legacy_portal_assets_gone": True,
                 "voice_and_login_redirect_to_cml": True,
-                "legacy_push_worker_retired": True, "original_android_apk_preserved": True,
+                "legacy_push_worker_retired": True, "downloads_retired": True,
                 "routing_and_security_headers": "PASS"}))
             print("Synthetic upstream error evidence: " + matching[-1])
         finally:

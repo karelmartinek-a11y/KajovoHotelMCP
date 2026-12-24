@@ -11,7 +11,7 @@
 | Komentáře | Ověřit beze změny; žádný další komentář nepopisuje pozici označení pobytu. |
 | Aktivní instrukce | Aktualizovat AGENTS.md podle nové polohy POBYT. |
 | Fixtures, selektory, překlady | Aktualizovat testovací selektor pro samostatné označení; existující překlady POBYT ověřit beze změny v češtině, angličtině a ukrajinštině. |
-| Build a kontrakty | Ověřit oba frontendové buildy. API/OpenAPI, generovaný klient, Android a zápisy jsou beze změny: jde o zobrazení existujícího druhu pobytu. |
+| Build a kontrakty | Ověřit oba frontendové buildy. API/OpenAPI, generovaný klient a zápisy jsou beze změny: jde o zobrazení existujícího druhu pobytu. |
 
 ## Lokální ověření
 

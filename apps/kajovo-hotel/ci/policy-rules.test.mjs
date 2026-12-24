@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { collectPolicyErrors } from './policy-rules.mjs';
 
-test('samostatna runtime zmena webu uz neni blokovana legacy Androidem', () => {
+test('samostatna zmena webu bez zakazanych endpointu prochazi', () => {
   const errors = collectPolicyErrors({
     allChangedFiles: ['apps/kajovo-hotel-web/src/portal/Home.tsx'],
     filesToScan: [],

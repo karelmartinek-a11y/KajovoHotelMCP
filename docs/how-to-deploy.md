@@ -22,7 +22,6 @@
 ## Mimo rozsah
 
 - Historické audity, cutover plány, migrační poznámky a jednorázové reporty nejsou current-state autorita.
-- Android release chain, APK workflow a parity pravidla nejsou součástí aktivního webového provozu.
 
 Voice Core ukládá ciphertext pod samostatným `KAJOVO_API_VOICE_MASTER_KEY`. Volitelný stejnojmenný GitHub secret se přenáší pouze do API runtime; chybějící hodnota nepřepisuje existující serverový master klíč. Jeho změna vyžaduje opětovné zadání OpenAI klíče nebo naplánovanou migraci ciphertextu. Pouhé vytvoření pracovní větve funkci nenasazuje; hlasový smoke v CI není placený. Viz [Voice Core](voice-core.md).
 

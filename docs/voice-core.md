@@ -1,6 +1,6 @@
 # Voice Core v1
 
-Voice Core is a portable speech-to-speech product. The administration hosts it at `/admin/hlasovy-chat`; the employee portal and native Android application have no voice access.
+Voice Core is a portable speech-to-speech product. The administration hosts it at `/admin/hlasovy-chat`; the employee portal has no voice access.
 
 ## Product boundary
 
@@ -12,7 +12,7 @@ Host adapters reside in the admin `voice-integration` directory and the API voic
 
 ## Authentication and API
 
-The existing signed, persistent and revocable session is authoritative. Every `/api/v1/admin/voice-core` endpoint requires an admin actor with the admin base role. Portal sessions and forged client role flags cannot grant access. Existing CSRF rules protect all writes. Admin navigation uses the shared `voice_core` permission vocabulary. Android treats permission strings as an extensible list and has no admin scope.
+The existing signed, persistent and revocable session is authoritative. Every `/api/v1/admin/voice-core` endpoint requires an admin actor with the admin base role. Portal sessions and forged client role flags cannot grant access. Existing CSRF rules protect all writes. Admin navigation uses the shared `voice_core` permission vocabulary.
 
 - `GET /config`: global validated settings, revision, configured status and portable catalogs.
 - `PUT /config`: the six settings plus expected revision; conflict returns 409.

@@ -21,7 +21,6 @@ def build_fixture():
     os.environ["KAJOVO_API_DATABASE_URL"] = database_url
     os.environ["KAJOVO_API_MEDIA_ROOT"] = _private.name
     os.environ["KAJOVO_API_SMTP_ENABLED"] = "false"
-    os.environ["KAJOVO_API_FIREBASE_SERVICE_ACCOUNT_JSON_B64"] = ""
     # Config-only browser qualification: no outbox worker runs in this fixture,
     # and the socket guard below rejects every external provider connection.
     push_public = os.getenv("HOTEL_CML_UI_PUSH_PUBLIC_KEY", "")

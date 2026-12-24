@@ -11,7 +11,7 @@
 | Komentáře | Popsat pouze současné chování, zvláště neověřené doručení. |
 | AGENTS | Doplnit vlastnictví plánovače a omezené komunikační identity. |
 | Data a texty | Aditivní tabulky; kontakty pouze ve vlastní DB, syntetické testy; administrace česky. |
-| Build a kontrakt | Připnout oficiální MCP klient a kompatibilní transport; regenerovat OpenAPI/klienta. Android ani původní frontend nový administrační kontrakt nekonzumují. |
+| Build a kontrakt | Připnout oficiální MCP klient a kompatibilní transport; regenerovat OpenAPI/klienta. |
 
 ## Kontrakt
 

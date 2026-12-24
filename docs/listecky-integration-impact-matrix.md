@@ -9,6 +9,6 @@
 | Comments | Update affected transport and context descriptions; preserve unrelated comments. |
 | Instructions | Update AGENTS.md for host transport, shared version checks and secret handling. |
 | Fixtures and UI | Add isolated synthetic memory fixtures. Verify existing UI, RBAC, CSRF, revisions and typed errors without changing user flows. |
-| Build and contracts | Add backend-only environment settings and secure deployment transfer. Verify generated OpenAPI/client unchanged. No new dependency, schema migration, frontend credential or Android contract. |
+| Build and contracts | Add backend-only environment settings and secure deployment transfer. Verify generated OpenAPI/client unchanged. No new dependency, schema migration, or frontend credential. |
 
 Production baseline: origin/main and active API release `5ace08889b3f79d28246850cefee46876c12d685`; MCP source `9141cd7f2430c3702b0ad0cab5fd3b77eb05f3d5`. Runtime must be reverified after deployment. Physical audio and user ChatGPT connection are separate acceptance boundaries.

@@ -11,4 +11,4 @@ Current transport/invalidation changes and validation are specified in [Lísteč
 | Comments and examples | Synchronize voice capability descriptions and safe error logging boundaries. |
 | Instructions | Update AGENTS.md host capability boundary. |
 | Fixtures and selectors | Add isolated memory fixtures and accessible Czech UI. |
-| Build/generated/runtime | Regenerate OpenAPI/client; verify production images and PostgreSQL. Android has no admin voice consumer. |
+| Build/generated/runtime | Regenerate OpenAPI/client; verify production images and PostgreSQL. |

@@ -11,7 +11,7 @@
 | 5. Komentáře | Nahradit původní popisy levé/pravé poloviny, 106/112 px a čísel zemí tam, kde popisují webovou dlaždici. |
 | 6. Aktivní instrukce | Aktualizovat AGENTS.md pro pevné webové řádky, jména/vlajku, X/Y, 132 px a číslo bílé s tmavým obrysem. |
 | 7. Fixtures, texty a selektory | Aktualizovat relevantní webové testy a překlady případných nových hlášení; zachovat skutečné konflikty jako neověřená data, nikoli běžné bílé rezervace. |
-| 8. Build a kontrakty | Aktualizovat přesně verzovanou lokální sadu SVG vlajek a lockfile. Build obou frontendů; API producent doplní agency do existujícího display_name; OpenAPI, generovaný klient a Android ověřit beze změny, protože se nemění tvar serverového kontraktu. |
+| 8. Build a kontrakty | Aktualizovat přesně verzovanou lokální sadu SVG vlajek a lockfile. Build obou frontendů; API producent doplní agency do existujícího display_name; OpenAPI, generovaný klient ověřit beze změny, protože se nemění tvar serverového kontraktu. |
 
 ## Rozhraní a hranice
 
@@ -43,6 +43,6 @@ porovnávají zarovnání věkových skupin s předlohou, velikost běžných č
 a siluet a samostatný vykřičník bez podkladu. Funkční smoke zachovává změny
 stavů i ověřené potvrzování požadavků, persistenci a ochranu nejistých zápisů.
 
-Barevné tokeny, tvar API/OpenAPI, generovaný klient, Android a zápisové kontrakty
+Barevné tokeny, tvar API/OpenAPI, generovaný klient a zápisové kontrakty
 se tímto sladěním nemění. Produkční dokončení vyžaduje úspěšné GitHub CI,
 nasazení stejného commitu a nové čtení skutečného rozhraní v prohlížeči.

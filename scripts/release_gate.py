@@ -94,7 +94,7 @@ def check_plan() -> list[tuple[str, list[str]]]:
         ("portal-translations", _pnpm_command("ci:portal-translations")),
         ("frontend-manifest", _pnpm_command("ci:frontend-manifest")),
         ("runtime-integrity", _pnpm_command("ci:runtime-integrity")),
-        ("android-acceptance-policy", ["node", "--test", "scripts/android_production_acceptance_policy.test.mjs"]),
+        ("web-distribution-boundary", _python_command("scripts/check_web_distribution.py")),
         ("browser-baseline", _pnpm_command("ci:baseline")),
     ]
 

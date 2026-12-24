@@ -18,7 +18,7 @@ připouští pouze původní hlasovou stránku. CML hlasové API nadále odmít�
 Lokální skutečné API/admin/web image a HTTPS host/proxy kvalifikace prošly
 `verify_voice_core_proxy.py`: původní hlasový HTML/JS a login 200, branding
 200, mikrofonní policy, ostatní dokumentové redirecty, signed/unsigned/replay,
-retirement worker a přesný původní Android APK. Cílená sada hranice CML a
+retirement worker a uzavření distribuce souborů. Cílená sada hranice CML a
 původních hlasových regresí má 42 PASS (96 dosavadních warnings).
 
 Historické důkazy odstraněné CML hlasové integrace nejsou aktuální release

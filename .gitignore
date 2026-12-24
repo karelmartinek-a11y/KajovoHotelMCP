@@ -26,11 +26,6 @@ artifacts/kajovo-*/
 artifacts/release-gate/
 artifacts/encoding-audit/
 artifacts/deploy-runtime/
-android/.gradle-dist/
-android/.gradle/
-android/.idea/
-android/.kotlin/
-android/local.properties
 *.bak
 *.old
 *.orig

@@ -23,6 +23,5 @@
 ## Mimo rozsah
 
 - Historické audity, cutover plány, migrační poznámky a jednorázové reporty nejsou current-state autorita.
-- Android release chain, APK workflow a parity pravidla nejsou součástí aktivního webového provozu.
 
 Availability changes and unexpected errors retain safe component/code/correlation metadata only. Historical diagnostic storage is offline; see docs/dagmar/DIAGNOSTICS.md.

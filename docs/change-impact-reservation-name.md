@@ -11,7 +11,7 @@
 | Komentáře | Ověřit existující komentáře; žádná nová nepodložená provider pole. |
 | Aktivní instrukce | Aktualizovat AGENTS.md pro pořadí názvů a omezené produkční ověření bez nesouvisejících uživatelských zápisů. |
 | Fixtures a texty | Aktualizovat scénáře s prázdným seznamem hostů, mezerami, firmou a agenturou. Existující překlady a pevné pozice ověřit beze změny. |
-| Kontrakty a build | Ověřit OpenAPI a generovaný klient beze změny: agency se promítá do existujícího display_name, nepřidává se veřejné pole. Android nemá display_name ve svém DTO a ignoruje neznámá pole, jeho zobrazení a zápisy se nemění. Ověřit oba frontendové buildy a API image. |
+| Kontrakty a build | Ověřit OpenAPI a generovaný klient beze změny: agency se promítá do existujícího display_name, nepřidává se veřejné pole. Ověřit oba frontendové buildy a API image. |
 
 ## Lokální ověření
 

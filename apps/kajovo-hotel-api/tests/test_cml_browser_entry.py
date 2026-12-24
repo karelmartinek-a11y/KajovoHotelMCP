@@ -85,7 +85,7 @@ def test_persisted_web_session_denies_business_and_has_no_voice_host(entry_backe
 def test_native_client_and_signed_cml_keep_real_original_data_but_headers_cannot_forge_cml(entry_backend):
     client, _, cookies, key = entry_backend
     client.cookies.set(auth.SESSION_COOKIE_NAME, cookies["native"])
-    native = client.get("/api/v1/users", headers={"User-Agent": "okhttp/4.12.0", "X-Kajovo-Android-Version-Code": "999999"})
+    native = client.get("/api/v1/users", headers={"User-Agent": "hotel-integration-test"})
     assert native.status_code == 200
     assert native.json()[0]["email"] == "entry@example.invalid"
     path = "/cml-web/api/v1/users"

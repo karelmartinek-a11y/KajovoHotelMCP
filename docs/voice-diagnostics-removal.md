@@ -48,8 +48,7 @@ navazujícího tahu se samostatnou provider response identitou před dalším vs
 
 Celorepozitářové vyhledání odlišuje historické evidence/inventáře (označené
 jako historické), offline reader a měřicí harness od běžící aplikace. MCP stavy
-`recording` patří externímu video povelu a zůstávají zachované. Android debug
-manifest je samostatný nativní build a této změny se netýká. Server i browser
+`recording` patří externímu video povelu a zůstávají zachované. Server i browser
 Voice Core nemají telemetry adapter. Historické soubory žádné runtime importy
 nepoužívají. Administrativní SMTP/profile, uživatelé, hotelové změny a bezpečnostní
 operace mají významový audit; konfigurace/klíč a skutečné memory mutace také.

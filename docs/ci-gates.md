@@ -29,7 +29,7 @@ Přihlašovací údaje CI pocházejí z GitHub Secrets/Variables; lokálně plat
 
 ## Cílené regresní ověření
 
-`pnpm ci:web-smoke`, `pnpm ci:e2e-smoke` a `pnpm ci:visual` zůstávají pro změny příslušných modulů. Rozsáhlé současné scénáře včetně testovacích API odpovědí jsou regresní/UI důkaz, nikoliv důkaz živého Better Hotel. Kontroly `ci:policy`, `ci:policy-test` a `ci:legacy-guards` zůstávají dostupné jako diagnostika; nejsou součástí základního release gate. Android má vlastní path-filtered workflow, build, lint, unit i emulátorové testy; neblokuje web/API deploy. Při změně sdíleného API se ověří také dotčení Android spotřebitelé.
+`pnpm ci:web-smoke`, `pnpm ci:e2e-smoke` a `pnpm ci:visual` zůstávají pro změny příslušných modulů. Rozsáhlé současné scénáře včetně testovacích API odpovědí jsou regresní/UI důkaz, nikoliv důkaz živého Better Hotel. Kontroly `ci:policy`, `ci:policy-test` a `ci:legacy-guards` zůstávají dostupné jako diagnostika; nejsou součástí základního release gate. Při změně sdíleného API se ověří také dotčení
 
 ## Deploy a meze důkazu
 
@@ -45,9 +45,6 @@ Zelené CI dokládá uvedené scénáře, nikoliv úplnou funkčnost produkce. S
 |---|---|
 | `ci-gates.yml` | Push main / ruční main; jediný základní gate pro web/API. |
 | `deploy-production.yml` | Úspěšné push CI main; produkční deploy a live ověření. |
-| `android-ci.yml` | Push main při změně Android/release souborů nebo ručně; samostatný nativní build a emulátor. |
-| `android-signed-artifact.yml` | Ruční podepsaný kandidátní APK; veřejný manifest se nemění. |
-| `android-production-acceptance.yml` | Ruční skutečné nativní ověření s vlastním souhlasem pro produkční změny. |
 | `live-production-e2e.yml` | Ruční prohlížečové ověření živých snídaní. |
 | `live-admin-settings-check.yml` | Ruční ověření nastavení a volitelný SMTP test. |
 | `preview.yml` | Ruční build a export frontendů pro náhled. |

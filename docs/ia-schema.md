@@ -33,4 +33,4 @@ Each `modules[]` item now accepts additional optional metadata without breaking 
 
 All previous fields remain valid (`key`, `label`, `route`, `active`, `routes`).
 
-The explicit `other` module remains inactive. Both web surfaces expose the same authorized active modules in the shared bottom row; the portal retains its quick housekeeping, lost-found, and issue actions. The native Android application has its own navigation and is not changed by the web chat.
+The explicit `other` module remains inactive. Both web surfaces expose the same authorized active modules in the shared bottom row; the portal retains its quick housekeeping, lost-found, and issue actions.

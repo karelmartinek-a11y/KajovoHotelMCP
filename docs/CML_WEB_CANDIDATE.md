@@ -18,7 +18,7 @@ CML grant se protíná s aktuálním aktivním nativním účtem a přiřazeným
 rolemi Hotelu. Každý požadavek používá jednu místně ověřenou pracovní roli.
 Hlavní účet zachovává původní technickou identitu a návaznost historie.
 Provider credentials zůstávají pouze ve vlastním backendu. API, nativní
-Android a vlastnictví obchodních dat zůstávají samostatné.
+Vlastnictví obchodních dat a provoz webu zůstávají samostatné.
 
 Produkční `CML_BROWSER_ENTRY_ONLY=1` odmítá původní obchodní browserové
 relace a browserové Fetch Metadata/Origin i s nativní cookie. Nevebové
@@ -69,7 +69,7 @@ hlasových balíčků i ověřenou původní release identitu. Podrobnosti:
 WebPush používá jen obsahově prázdný `kajovo-hotel-chat-signal/1` a
 `cml_authorized` z migrace `0050_cml_web_push_authority`; původní odběry
 zůstaly zachované a nepovolené. Konkrétní obsah čte až oprávněný CML účet
-původním API. Android FCM je oddělený. Návrat senderu se soukromým textem
+původním API. Návrat senderu se soukromým textem
 nebo ignorování filtru není podporovaný rollback. Externí push doručení
 nebylo při kvalifikaci nahrazeno tvrzením PASS z kontrolovaného adaptéru.
 

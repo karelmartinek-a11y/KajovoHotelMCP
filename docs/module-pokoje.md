@@ -52,7 +52,7 @@ Výběr dlaždice otevře spodní detail. První obsah tvoří všech osm stavov
 
 Zápis používá blokující průběh bez tlačítek. Ověřená odpověď automaticky zavře detail a obnoví přehled. Neověřený zápis ponechá chybu a vyžaduje úspěšné obnovení před opakováním. Změny date a starší odpovědi nesmějí přepsat novější data; čtení se obnovuje každou minutu jen ve viditelném okně a při návratu.
 
-Web nemá ruční přidávání/odebírání ikon; pouze potvrzuje skutečný natížený požadavek. Tabulka reservation_amenities, monotónní verze a audit slouží i těmto potvrzením. Původní rezervační endpointy zůstávají pro nativní Android: admin/recepce přidávají či odebírají, pokojská přepíná barvu. Nativní API kompatibilita zahrnuje původní pole amenities a výchozí přehled bez opcí.
+Web nemá ruční přidávání/odebírání ikon; pouze potvrzuje skutečný natížený požadavek. Tabulka reservation_amenities, monotónní verze a audit slouží i těmto potvrzením. Původní rezervační endpointy zůstávají dostupné přes API: admin/recepce přidávají či odebírají, pokojská přepíná barvu. Nativní API kompatibilita zahrnuje původní pole amenities a výchozí přehled bez opcí.
 
 ## API portálu
 

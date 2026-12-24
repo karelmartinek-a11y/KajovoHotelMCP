@@ -14,7 +14,6 @@ build 6dde2763d0dc4ff16ca712f26b258e6875514e7ff50a5fb5ea93fc22257495be.
 | Fixtures and text | Update | Synthetic Mail inputs, public readiness, responsive UI |
 | Build and generated contracts | Update | Dagmar OpenAPI/types, hotel OpenAPI/client, runtime image |
 
-Android: verify unchanged; voice is admin-only and Android has no voice API consumer.
 Protected Mail MCP, KajaVoiceHA, read-only MCP, standalone dagmar-backend, PostgreSQL,
 web and their production configuration: verify unchanged. No real mail send.
 

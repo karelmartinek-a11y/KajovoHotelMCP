@@ -34,7 +34,6 @@ def create():
         KAJOVO_API_LOST_FOUND_WHATSAPP_TOKEN_FILE="",
         KAJOVO_API_SMTP_ENABLED="false",
         KAJOVO_API_MEDIA_ROOT=os.environ.get("KAJOVO_API_MEDIA_ROOT") or str(root / "media"),
-        KAJOVO_API_FIREBASE_SERVICE_ACCOUNT_JSON_B64="",
         KAJOVO_API_WEB_PUSH_VAPID_PRIVATE_KEY="",
     )
     sys.addaudithook(_local_connections)

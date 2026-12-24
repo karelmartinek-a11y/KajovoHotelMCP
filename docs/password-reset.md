@@ -16,9 +16,9 @@ Webový login a nativní přihlašovací obrazovka zobrazují akci pro vyžádá
 
 | Oblast | Stav |
 |---|---|
-| Produkční kód | aktualizovat: API endpoint, CSRF allowlist, web a nativní Android login |
-| Testy | aktualizovat: shodná anonymní odpověď, throttling bez ukládání neznámých adres, auditní účel a Android fake API kontrakt |
+| Produkční kód | aktualizovat: API endpoint, CSRF allowlist, webové přihlášení |
+| Testy | aktualizovat: shodná anonymní odpověď, throttling bez ukládání neznámých adres, auditní účel |
 | CI a release | aktualizovat: OpenAPI a sdílený klient se generují z aktivního API |
 | Dokumentace a instrukce | aktualizovat: tento kontrakt a veřejné CSRF výjimky v `AGENTS.md` |
 | Komentáře, fixtures a překlady | ověřit/aktualizovat podle textů v přihlašovacím formuláři |
-| Build a deploy | ověřit web lint, API testy, Android unit testy a kontraktovou kontrolu |
+| Build a deploy | ověřit web lint, API testy a kontraktovou kontrolu |

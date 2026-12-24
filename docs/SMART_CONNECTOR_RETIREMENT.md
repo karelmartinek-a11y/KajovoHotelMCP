@@ -33,4 +33,3 @@ Před nasazením se koordinuje okamžik chráněných runtime snapshotů s jejic
 | AGENTS | aktualizovat hranici Dagmar a nepřítomnost konektorů |
 | Fixtures a texty | odstranit staré katalogy a UI selektory; zachovat Mail souhlas a paměťové scénáře |
 | Build, generování, deploy | aktualizovat OpenAPI/klienta a API image kontrolu; zachovat main-only řetězec |
-| Android | ověřit beze změny: nespotřebovává odstraněné administrátorské hlasové routy |

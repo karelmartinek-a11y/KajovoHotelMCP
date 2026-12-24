@@ -10,9 +10,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.android_release import get_android_release_manifest
 from app.api.hotel_mcp import HotelMCP
-from app.api.routes.app_meta import router as app_meta_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.breakfast import router as breakfast_router
 from app.api.routes.breakfast_whatsapp import router as breakfast_whatsapp_router
@@ -38,21 +36,6 @@ from app.services.breakfast.whatsapp import breakfast_whatsapp_loop
 from app.services.lost_found_whatsapp import scheduler_loop as lost_found_whatsapp_loop
 
 settings = get_settings()
-ANDROID_RELEASE_PATH = "/api/app/android-release"
-
-
-def android_client_requires_update(
-    *,
-    user_agent: str,
-    version_code_header: str | None,
-    path: str,
-    release_required: bool,
-    required_version_code: int,
-) -> bool:
-    if not release_required or path == ANDROID_RELEASE_PATH or not user_agent.lower().startswith("okhttp/"):
-        return False
-    client_version_code = int(version_code_header) if version_code_header and version_code_header.isdigit() else None
-    return client_version_code is None or client_version_code < required_version_code
 
 
 def has_explicit_admin_env() -> bool:
@@ -115,20 +98,7 @@ def create_app() -> FastAPI:
         except HTTPException as exc:
             return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
-        android_release = get_android_release_manifest()
-        if android_client_requires_update(
-            user_agent=request.headers.get("user-agent", ""),
-            version_code_header=request.headers.get("X-Kajovo-Android-Version-Code"),
-            path=request.url.path,
-            release_required=android_release.required,
-            required_version_code=android_release.version_code,
-        ):
-            response = JSONResponse(
-                status_code=426,
-                content={"detail": "Aktualizace nativní aplikace je povinná."},
-            )
-        else:
-            response = await call_next(request)
+        response = await call_next(request)
         if request.url.path.startswith(("/api/v1/admin/voice-core", "/api/v1/admin/voice-memory")):
             response.headers["Cache-Control"] = "no-store"
         response.headers.setdefault("Content-Security-Policy", settings.content_security_policy)
@@ -136,15 +106,11 @@ def create_app() -> FastAPI:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Permissions-Policy", "geolocation=()")
-        response.headers.setdefault("X-Kajovo-Android-Version", android_release.version_name)
-        response.headers.setdefault("X-Kajovo-Android-Version-Code", str(android_release.version_code))
-        response.headers.setdefault("X-Kajovo-Android-Update-Required", "true" if android_release.required else "false")
         if settings.environment.lower() == "production":
             response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
         return response
 
     app.include_router(auth_router)
-    app.include_router(app_meta_router)
     app.include_router(health_router)
     app.include_router(breakfast_router)
     app.include_router(breakfast_whatsapp_router)

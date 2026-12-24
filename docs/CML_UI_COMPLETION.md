@@ -140,7 +140,7 @@ Rozsah dopadu navazující opravy (1. 11. 2026):
 | Komentáře | Doplnit jen vysvětlení vazby spodního detailu na viditelnou část iframe. |
 | Pokyny | Doplnit původní spodní detail a jeho blokující průběh do AGENTS.md. |
 | Fixtures/texty | Zachovat syntetická data a skutečné původní API argumenty, doplnit zadržení odpovědi. |
-| Build/API/Android/hlas | API image z publikovaného zdroje; Python, kontrakty, Android, hlas, proxy a credentials ověřit beze změny. |
+| Build/API/hlas | API image z publikovaného zdroje; Python, kontrakty, hlas, proxy a credentials ověřit beze změny. |
 
 Nový runtime musí otevřít pokoj u spodního okraje právě viditelné části
 CML, nejvýše 680 px široký a 84 % dostupné výšky (maximum 800 px); na
@@ -170,7 +170,7 @@ nového SHA se dokládají až po skutečném běhu.
 Rozsah je omezený na tyto dva pohledy. Runtime: obnovit mobilní snídaňové
 dlaždice, jejich obsah a pevnou paletu; testy: původní room comparator,
 role a skutečná CML gateway; CI/build: stávající celý povinný plán;
-dokumentace/pokyny: tento kontrakt; API/schémata/Android/hlas: beze změn;
+dokumentace/pokyny: tento kontrakt; API/schémata/hlas: beze změn;
 fixtures: pouze izolované; překlady a další moduly: bez rozšíření.
 
 Snídaně na telefonu používají původní plnošířkové dlaždice s číslem pokoje,

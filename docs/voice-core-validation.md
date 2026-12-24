@@ -26,7 +26,6 @@ Testy vykazují existující deprecation warnings FastAPI/Starlette. Během šir
 
 Fyzický iPhone, Bluetooth a změny audio routingu operačního systému nejsou ověřené. Produkce se nemerguje ani nenasazuje; produkční mikrofonní hlavička a master key vyžadují budoucí autorizované nasazení.
 
-Android spotřebitelé `core/network`, `core/session`, preference úložiště, root navigace a feature guards přijímají permission jako seznam/množinu řetězců. Rozšíření admin permission vocabulary nemění jejich DTO ani přidává admin/voice scope. Nativní release ani instrumentovaný běh není tímto admin-only kontraktem dotčený.
 
 Matice dopadů je uzavřena v [voice-core-impact-matrix.md](voice-core-impact-matrix.md). Všech osm kategorií je aktualizováno a ověřeno. Žádný sledovaný soubor nebyl odstraněn. Původních pět rozpracovaných sledovaných souborů a historické lokální soubory jsou bezpečně uchované pro návrat do původní větve a nejsou součástí tohoto commitu.
 

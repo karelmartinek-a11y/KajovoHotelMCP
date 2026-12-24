@@ -27,7 +27,7 @@ nepřerušilo. Již uložené nebo odeslané zprávy se zpětně neupravují.
 | CI a validační skripty | Ověřit beze změny úplný release gate a skutečný API image; živé zprávy nejsou testem |
 | Dokumentace, SSOT, komentáře a instrukce | Aktualizovat tento runbook, README, SSOT a AGENTS; nepoužitý komentář nevytvářet |
 | Fixtures, selektory, překlady | Rozšířit existující syntetické browserové scénáře; český provozní text, UI a překlady beze změny |
-| Build, OpenAPI, klient, Android | Ověřit beze změny kontrakt i build; ID používá existující čtecí endpoint |
+| Build, OpenAPI, klient | Ověřit beze změny kontrakt i build; ID používá existující čtecí endpoint |
 | Nasazení | API image a CML veřejný frontend, bez migrací nebo změny credentials; zachovat frontu, účtenky a původní UUID |
 
 API používá oficiální Python MCP SDK a veřejný endpoint Komunikace MCP.
@@ -77,7 +77,7 @@ nová identita. Migrace 0051 a účtenky přežívají rollback kódu.
 | CI | Ověřit beze změny: úplný release gate a runtime image; bez živých zpráv |
 | Dokumentace a instrukce | Tento runbook, README a AGENTS |
 | Build/deploy | Oprava sledování stavu mění pouze API image; bez migrace, změny závislostí, grantů nebo konfigurace |
-| Android / OpenAPI / klient | Ověřit beze změny: existující create/upload i výstupní kontrakt zachován |
+| OpenAPI / klient | Ověřit beze změny: existující create/upload i výstupní kontrakt zachován |
 | Komentáře, fixtures, překlady | Aktualizovat očekávání testů; existující lokalizované upozornění na chybu zachováno |
 | Instrukce / SSOT | Aktualizovat koncové stavy a zákaz opakovaného odeslání přijaté operace |
 

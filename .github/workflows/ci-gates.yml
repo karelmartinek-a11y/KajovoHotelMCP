@@ -30,7 +30,7 @@ jobs:
       - name: Build production API image and verify imports
         run: |
           docker build -f apps/kajovo-hotel-api/Dockerfile -t kajovo-api-ci .
-          docker run --rm --entrypoint python kajovo-api-ci -c "from app.main import app; import pywebpush, firebase_admin; from app.services.housekeeping import COUNTRY_TRANSLATION; assert COUNTRY_TRANSLATION.gettext('Germany') == 'Německo'; assert not any('/diagnostics' in path or '/voice-core' in path or '/voice-memory' in path for path in app.openapi()['paths']); assert not hasattr(app.state, 'dagmar'); assert not any(path.startswith(('/api/v1/chat', '/api/v1/reports')) for path in app.openapi()['paths'])"
+          docker run --rm --entrypoint python kajovo-api-ci -c "from app.main import app; import pywebpush; from app.services.housekeeping import COUNTRY_TRANSLATION; assert COUNTRY_TRANSLATION.gettext('Germany') == 'Německo'; assert not any('/diagnostics' in path or '/voice-core' in path or '/voice-memory' in path for path in app.openapi()['paths']); assert not hasattr(app.state, 'dagmar'); assert not any(path.startswith(('/api/v1/chat', '/api/v1/reports')) for path in app.openapi()['paths'])"
 
       - name: Verify deployment snapshots and stale release cleanup with the real API image
         run: python3 scripts/verify_deploy_snapshot.py
