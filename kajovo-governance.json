@@ -5,7 +5,7 @@
   "dependencies": [
     {
       "service_id": "kajovokomunikaceai",
-      "endpoint": "https://kajovokomunikace-mcp-ai-agent.hcasc.cz/mcp"
+      "endpoint": "https://kajovokomunikace.hcasc.cz/mcp"
     }
   ],
   "excluded_archives": [

@@ -17,7 +17,7 @@ def mcp_provider(monkeypatch):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    server = FastMCP("KajovoKomunikace-MCP-Ai-Agent", stateless_http=True, json_response=True)
+    server = FastMCP("KajovoKomunikaceMCP", stateless_http=True, json_response=True)
     sent = []
     receipts = {}
     def result(data):
@@ -71,6 +71,8 @@ def test_real_sdk_discovery_and_receipt_readback(mcp_provider):
 
 @pytest.mark.parametrize("change", [
     {"endpoint": "http://example.test/mcp"},
+    {"endpoint": "https://example.test/mcp"},
+    {"endpoint": "https://kajovokomunikace-mcp-ai-agent.hcasc.cz/mcp"},
     {"endpoint": "https://example.test/mcp?token=secret"},
     {"endpoint": "https://user:secret@example.test/mcp"},
     {"expires_at": "2020-01-01T00:00:00+00:00"},
@@ -79,11 +81,20 @@ def test_real_sdk_discovery_and_receipt_readback(mcp_provider):
 ])
 def test_config_fails_closed_without_exposing_secrets(tmp_path, monkeypatch, change):
     path = tmp_path / "client.json"
-    path.write_text(json.dumps({"profile": "kajovo-breakfast-whatsapp/1", "endpoint": "https://example.test/mcp",
+    path.write_text(json.dumps({"profile": "kajovo-breakfast-whatsapp/1", "endpoint": "https://kajovokomunikace.hcasc.cz/mcp",
                                 "token": "synthetic_token_for_test_only_123456789", "expires_at": "2030-01-01T00:00:00+00:00", **change}))
     monkeypatch.setattr(whatsapp_client, "get_settings", lambda: type("Config", (), {"breakfast_whatsapp_config_path": str(path)})())
     with pytest.raises(whatsapp_client.NotificationUnavailable, match="^WHATSAPP_CONFIGURATION_REQUIRED$"):
         whatsapp_client.load_config()
+
+
+def test_exact_communication_endpoint(tmp_path, monkeypatch):
+    path = tmp_path / "client.json"
+    endpoint = "https://kajovokomunikace.hcasc.cz/mcp"
+    path.write_text(json.dumps({"profile": "kajovo-breakfast-whatsapp/1", "endpoint": endpoint,
+                                "token": "synthetic_token_for_test_only_123456789", "expires_at": "2030-01-01T00:00:00+00:00"}))
+    monkeypatch.setattr(whatsapp_client, "get_settings", lambda: type("Config", (), {"breakfast_whatsapp_config_path": str(path)})())
+    assert whatsapp_client.load_config()["endpoint"] == endpoint
 
 
 def test_missing_config_is_not_configured(tmp_path, monkeypatch):

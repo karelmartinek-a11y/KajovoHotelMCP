@@ -33,7 +33,7 @@ def load_config():
         url = urlsplit(config["endpoint"])
         expires = datetime.fromisoformat(config["expires_at"])
         if (config["profile"] != "kajovo-breakfast-whatsapp/1"
-                or url.scheme != "https" or not url.hostname or url.username or url.password
+                or config["endpoint"] != "https://kajovokomunikace.hcasc.cz/mcp" or url.username or url.password
                 or url.port or url.query or url.fragment or url.path != "/mcp"
                 or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", config["token"])
                 or expires.tzinfo is None or expires <= utc_now()):
@@ -64,7 +64,7 @@ class NotificationClient:
                 async with streamable_http_client(config["endpoint"], http_client=http) as (reader, writer, _):
                     async with ClientSession(reader, writer, read_timeout_seconds=timedelta(seconds=25)) as session:
                         identity = await session.initialize()
-                        if identity.serverInfo.name != "KajovoKomunikace-MCP-Ai-Agent":
+                        if identity.serverInfo.name != "KajovoKomunikaceMCP":
                             raise NotificationUnavailable("WHATSAPP_TARGET_MISMATCH")
                         catalog = await session.list_tools()
                         if catalog.nextCursor or {tool.name for tool in catalog.tools} != TOOLS:

@@ -24,10 +24,13 @@ def select_scope(message, paths):
 
 
 def select_users_smoke_mode(paths):
-    """UI and housekeeping projections do not authorize users or onboarding mail."""
+    """UI, housekeeping projections and WhatsApp routing do not authorize users or onboarding mail."""
     prefixes = ('packages/ui/', 'packages/shared/src/i18n/', 'apps/kajovo-hotel-web/',
                 'apps/kajovo-hotel-admin/', 'apps/kajovo-hotel-api/tests/', 'docs/')
-    files = {'apps/kajovo-hotel-api/app/services/housekeeping.py',
+    files = {'apps/kajovo-hotel-api/app/services/breakfast/whatsapp_client.py',
+             'apps/kajovo-hotel-api/app/services/lost_found_whatsapp.py',
+             'kajovo-governance.json',
+             'apps/kajovo-hotel-api/app/services/housekeeping.py',
              'apps/kajovo-hotel-api/app/services/housekeeping_reservations.py',
              'AGENTS.md', 'README.md', 'pnpm-lock.yaml', '.github/workflows/ci-gates.yml',
              '.github/workflows/deploy-production.yml', 'scripts/select_deploy_scope.py',

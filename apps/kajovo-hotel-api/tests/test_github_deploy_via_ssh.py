@@ -115,6 +115,11 @@ def test_explicit_api_admin_scope_rejects_other_sources():
     assert module.select_users_smoke_mode(['packages/ui/src/workspace.css', 'apps/kajovo-hotel-api/app/api/routes/users.py']) == 'full'
     assert module.select_users_smoke_mode(['apps/kajovo-hotel-api/app/services/housekeeping.py', 'apps/kajovo-hotel-api/app/services/housekeeping_reservations.py']) == 'read-only'
     assert module.select_users_smoke_mode(['apps/kajovo-hotel-api/app/api/routes/housekeeping.py']) == 'full'
+    routing = ['apps/kajovo-hotel-api/app/services/breakfast/whatsapp_client.py',
+               'apps/kajovo-hotel-api/app/services/lost_found_whatsapp.py', 'kajovo-governance.json']
+    assert module.select_users_smoke_mode(routing) == 'read-only'
+    assert module.select_scope('', routing) == 'full'
+    assert module.select_users_smoke_mode(routing + ['apps/kajovo-hotel-api/app/api/routes/users.py']) == 'full'
     assert module.select_users_smoke_mode([]) == 'full'
 
 

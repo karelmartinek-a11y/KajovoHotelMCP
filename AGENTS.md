@@ -210,7 +210,7 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 - Na lokálním Linuxu nebo ve VM použij Ubuntu 24.04 kompatibilní s připnutým Playwrightem. `pnpm ci:gates` je úplný plán `scripts/release_gate.py` bez přeskočení. Browser baseline má dva skutečné API toky na desktopu, tabletu a telefonu, `workers: 1`, bez retry a mock rout. Další smoke a vizuální sady vybírej podle dopadu změny.
 - Docker runtime/proxy a přenositelnost Voice Core jsou povinné. Placené provider volání vyžaduje samostatné oprávnění. Nasazuj pouze otestovaný artefakt z aktuálního main SHA.
 
-- Produkční users smoke pro změny omezené na frontend, datovou projekci v housekeeping.py/housekeeping_reservations.py, jejich testy a povolená metadata používá ověřený `HOTEL_USERS_SMOKE_MODE=read-only`; nezakládá uživatele ani nespouští onboardingové SMTP. `select_users_smoke_mode` odmítá tento režim pro ostatní změny API aplikačního kódu a neznámé zdroje. Plný deploy a jeho runtime kontroly se tím nemění.
+- Produkční users smoke pro změny omezené na frontend, datovou projekci v housekeeping.py/housekeeping_reservations.py, směrování WhatsApp pro snídaně a nálezy, jejich testy a povolená metadata včetně kajovo-governance.json používá ověřený `HOTEL_USERS_SMOKE_MODE=read-only`; nezakládá uživatele ani nespouští onboardingové SMTP. `select_users_smoke_mode` odmítá tento režim pro ostatní změny API aplikačního kódu a neznámé zdroje. Plný deploy a jeho runtime kontroly se tím nemění.
 
 ## Commit, deploy a produkční ověření
 

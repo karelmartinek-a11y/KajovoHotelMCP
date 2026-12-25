@@ -23,7 +23,7 @@ from app.db.session import SessionLocal
 from app.media.storage import MediaStorage
 from app.time_utils import utc_now
 
-ENDPOINT = "https://kajovokomunikace-mcp-ai-agent.hcasc.cz/mcp"
+ENDPOINT = "https://kajovokomunikace.hcasc.cz/mcp"
 PREFIX = "KájovoHotel – nález #"
 TERMINAL = {"delivered", "read", "failed", "cancelled"}
 LABELS = {
