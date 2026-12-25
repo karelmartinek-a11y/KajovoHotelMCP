@@ -146,9 +146,12 @@ const requestJson = async (session, path, { method = 'GET', payload } = {}) => {
 // an ordinary Hotel administrator must never change rights or send invitations.
 const session = await createSession();
 const overview = await requestJson(session, '/api/v1/users');
-assertStatus(overview, 200, 'GET /api/v1/users');
-if (!Array.isArray(overview.payload)) throw new Error('Invalid users overview.');
-if (usersSmokeMode === 'full') {
+assertStatus(overview, 403, 'GET /api/v1/users');
+if (overview.payload?.detail?.code !== 'cml_browser_entry_required') {
+  throw new Error('Legacy access was not refused by the CML boundary');
+}
+const checkWrites = deploymentScope === 'full' && usersSmokeMode === 'full';
+if (checkWrites) {
   // An empty document cannot create an account even on a pre-cutover deployment.
   const denied = await requestJson(session, '/api/v1/users', {method: 'POST', payload: {}});
   assertStatus(denied, 403, 'Direct account administration');
@@ -157,5 +160,5 @@ if (usersSmokeMode === 'full') {
   }
 }
 console.log(JSON.stringify({ok:true, smoke:'admin-users-'+usersSmokeMode, sha:deploySha, run_id:runId,
-  users_count:overview.payload.length, direct_write:usersSmokeMode==='full'?'DENIED':'NOT_RUN',
+  direct_read:'DENIED', direct_write:checkWrites?'DENIED':'NOT_RUN',
   crud:'NOT_RUN',reset_link_status:'NOT_RUN',smtp_send_excluded:true}));

@@ -1,8 +1,8 @@
-"""Current Hotel roles are resolved locally, never supplied by browser state."""
+"""The signed CML grant decides access. The linked profile supplies identity and locale."""
 from app.config import get_settings
 from app.db.models import PortalUser
 from app.security.cml_assertion import AssertionDenied, central_administrator, central_settings
-from app.security.rbac import ROLE_PERMISSIONS, normalize_role
+from app.security.rbac import ROLE_PERMISSIONS
 from app.security.web_access import grant_permissions, native_warehouse_permissions
 
 
@@ -14,13 +14,19 @@ def resolve_identity(db, claims, selected_role):
         roles, admin, name, principal = ['admin'], True, 'karmar78', get_settings().admin_email.strip().lower()
     else:
         user = db.get(PortalUser, int(claims['nativeId']))
-        if user is None or not user.is_active:
+        if user is None:
             raise AssertionDenied('local_account_unavailable')
-        roles = [normalize_role(r.role) for r in user.roles]
         explicit_permissions = grant_permissions(claims)
         admin = False
+        # The native DTO needs a job label. It cannot confer permissions or
+        # restore a legacy administrator role, even for an already open tab.
+        labels = (("recepce", "recepce"), ("breakfast", "snídaně"), ("housekeeping", "pokojská"),
+                  ("issues", "údržba"), ("lost_found", "pokojská"),
+                  ("inventory_snidane", "sklad"), ("inventory_drogerie", "sklad"))
+        roles = list(dict.fromkeys(label for module, label in labels if module + ":read" in explicit_permissions))
         if not roles:
-            roles = ['recepce']
+            raise AssertionDenied('module_grant_required')
+        selected_role = None
         name, principal = user.first_name + ' ' + user.last_name, user.email
     role = selected_role or roles[0]
     if role not in roles:

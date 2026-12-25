@@ -32,15 +32,11 @@ def _require_cml_browser_entry(request: Request, session: dict) -> None:
     business = path.startswith("/api/v1/") or path in {"/api/auth/profile", "/api/auth/locale", "/api/auth/select-role"}
     if not business:
         return
-    browser = session.get("web_activity_session") is True or any(
-        name in request.headers
-        for name in ("origin", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest")
-    ) or request.headers.get("user-agent", "").startswith("Mozilla/")
-    if browser:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "cml_browser_entry_required", "url": "https://kajovocml.hcasc.cz/#hotel"},
-        )
+    # A user agent, legacy cookie or local administrator is not a CML grant.
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={"code": "cml_browser_entry_required", "url": "https://kajovocml.hcasc.cz/#hotel"},
+    )
 
 
 def _utc_now() -> datetime:

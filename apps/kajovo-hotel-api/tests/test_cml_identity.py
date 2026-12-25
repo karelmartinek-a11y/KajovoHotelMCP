@@ -13,7 +13,7 @@ from app.security.web_access import MODULES
 from app.services.cml_identity import resolve_identity
 
 
-def test_every_module_combination_is_exact_and_local_account_must_remain_active():
+def test_every_module_combination_is_exact_and_legacy_profile_cannot_change_rights():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
@@ -62,10 +62,17 @@ def test_every_module_combination_is_exact_and_local_account_must_remain_active(
                 "permissions": ["hotel.rooms"],
                 "dataScope": {"kind": "service"},
             }
+            expected = resolve_identity(db, claims, None)
             user.is_active = False
+            user.roles = [PortalUserRole(role="admin")]
             db.commit()
+            assert resolve_identity(db, claims, "admin") == expected
+            assert expected["public"]["admin"] is False
+            assert expected["public"]["permissions"] == ["housekeeping:read", "housekeeping:write"]
             with pytest.raises(AssertionDenied):
-                resolve_identity(db, claims, None)
+                resolve_identity(db, {**claims, "grant": None}, "admin")
+            with pytest.raises(AssertionDenied):
+                resolve_identity(db, {**claims, "nativeId": "2"}, None)
     finally:
         engine.dispose()
 

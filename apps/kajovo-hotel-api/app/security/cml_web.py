@@ -53,8 +53,8 @@ class CmlWebBoundary:
         entry_only = os.getenv('CML_BROWSER_ENTRY_ONLY', '0')
         if entry_only not in {'0', '1'}:
             raise RuntimeError('CML_BROWSER_ENTRY_ONLY must be 0 or 1')
-        self.browser_entry_only = entry_only == '1'
-        self.central_accounts = audience == 'hotel' and (production or self.browser_entry_only)
+        self.browser_entry_only = production or entry_only == '1'
+        self.central_accounts = audience == 'hotel' and self.browser_entry_only
 
     def _identity(self, claims, selected_role):
         with self.session_factory() as db:
@@ -247,7 +247,7 @@ class CmlWebBoundary:
                 public = identity["public"]
                 forwarded["state"]["hotel_mcp_permissions"] = public["permissions"]
                 forwarded["state"]["hotel_mcp_breakfast_manager"] = (
-                    public["active_role"] in {"admin", "recepce"}
+                    public["admin"]
                     or "breakfast:write" in public["permissions"]
                 )
             consumed = False

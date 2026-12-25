@@ -1,4 +1,4 @@
-"""Cutover denies legacy browser business APIs; native clients stay original; voice belongs to CML."""
+"""Cutover denies legacy browser business APIs; native cookies carry no business authority; voice belongs to CML."""
 
 import json
 
@@ -82,19 +82,19 @@ def test_persisted_web_session_denies_business_and_has_no_voice_host(entry_backe
     assert client.get("/api/auth/me").status_code == 200
 
 
-def test_native_client_and_signed_cml_keep_real_original_data_but_headers_cannot_forge_cml(entry_backend):
+def test_only_signed_cml_accesses_real_data_and_native_headers_cannot_forge_cml(entry_backend):
     client, _, cookies, key = entry_backend
     client.cookies.set(auth.SESSION_COOKIE_NAME, cookies["native"])
     native = client.get("/api/v1/users", headers={"User-Agent": "hotel-integration-test"})
-    assert native.status_code == 200
-    assert native.json()[0]["email"] == "entry@example.invalid"
+    assert native.status_code == 403
+    assert "entry@example.invalid" not in native.text
     path = "/cml-web/api/v1/users"
     signed = {"Origin": "https://kajovocml.hcasc.cz", "X-CML-Web-Prefix": "/sections/hotel/", "X-CML-Web-Assertion": assertion(key, "hotel", path=path, method="GET", body=b"")}
     assert client.get("/api/v1/users", headers=signed).status_code == 403
     assert client.get(path).status_code == 401
     result = client.get(path, headers=signed)
     assert result.status_code == 200
-    assert result.json() == native.json()
+    assert result.json()[0]["email"] == "entry@example.invalid"
     assert client.get(path, headers=signed).status_code == 401
 
 

@@ -281,10 +281,10 @@ Snapshot runtime má po celou výměnu API vlastní dočasný image tag a nespou
 ## Jednotný web CML
 
 - Nové samostatně napsané UI patří do `apps/kajovo-hotel-api/app/web_ui/` a používá `kajovo-web-ui/1`. Úprava původních frontendů není náhradou požadovaného nového UI.
-- `/cml-web/` přijímá pouze podepsané CML žádosti pro audience `hotel`, s trvalým jednorázovým jti. Nativní aktivita uživatele, přiřazené role a endpointové oprávnění se znovu ověřují lokálně; data prohlížeče nemohou vytvořit ASGI identity state.
+- `/cml-web/` přijímá pouze podepsané CML žádosti pro audience `hotel`, s trvalým jednorázovým jti. Přístup ověřuj pro každý požadavek podle podepsaných oprávnění KájovoCML. Profil slouží k identifikaci a lokalizaci; data prohlížeče nemohou vytvořit ASGI identity state.
 - Zachovat původní technickou admin identitu pro chat a hlasovou historii. Vložený frontend nesmí získat provider tokeny ani přístup k DOM CML.
 - `docs/CML_WEB_CANDIDATE.md` uvádí neuzavřené části přechodu. Hlas je výslovně mimo integraci; první vydání je nasazené, úplná přejímka zůstává otevřená.
-- CML účetní routy `/api/v1/users` připouštějí hlavní účet a pro zápis vyžadují čerstvé podepsané `reauthUntil`; lokální credentials/resetovací toky touto cestou odmítat. Zachovat původní nativní API a role, databázi i historickou technickou identitu správce.
+- CML účetní routy `/api/v1/users` připouštějí hlavní účet a pro zápis vyžadují čerstvé podepsané `reauthUntil`; lokální credentials/resetovací toky touto cestou odmítat. Zachovat databázi i historickou technickou identitu správce. Původní role a aktivita místního účtu neřídí přístup.
 - Nový CML frontend používá geometrii a styl výslovné předlohy `UIKajovoCMLNgLite(1).ZIP`; starší layoutové předpisy popisují původní frontend. Obchodní DTO, lokální role, datumy a význam skutečných hodnot zůstávají autoritativní. Změna designu nesmí vyrábět demo data.
 - Volitelný `Idempotency-Key` nad podporovanou CML obchodní routou rezervuje `cml_web_request` před předáním původnímu routeru. Aktuální identita a původní oprávnění se kontrolují i při `GET /cml-web/api/request-status`. `completed` znamená uloženou HTTP odpověď, nikoli automaticky obchodní úspěch. Nejistý výsledek se neopakuje; migraci `0048_cml_web_request` nelze odstranit rollbackem.
 - Sjednocený web bere nabídku ze skutečných přiřazených rolí; jednotlivý API požadavek nadále používá jednu ověřenou lokální roli. Otevřený formulář, obnova odpovědi i následné čtení zachovávají roli původní akce. CML podpis ani katalog UI nerozšiřují lokální oprávnění.

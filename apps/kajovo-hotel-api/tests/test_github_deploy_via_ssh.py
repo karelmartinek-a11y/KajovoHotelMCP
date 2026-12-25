@@ -152,11 +152,13 @@ globalThis.fetch=async(url,options={})=>{
   headers.append('set-cookie','kajovo_csrf=fixture-csrf');
   if(route==='/api/auth/admin/login') return Response.json({email:'fixture@example.test',actor_type:'admin'},{headers});
   if(route==='/api/auth/activity') return Response.json({ok:true},{headers});
-  if(route==='/api/v1/users' && method==='GET') return Response.json([{id:1}]);
+  if(route==='/api/v1/users' && method==='GET') return Response.json({detail:{code:'cml_browser_entry_required'}},{status:403});
+  if(route==='/api/v1/users' && method==='POST' && options.body==='{}')
+    return Response.json({detail:{code:'cml_account_management_required'}},{status:403});
   throw new Error('Unexpected route: '+method+' '+route);
 };
 """
-    for deployment_scope, smoke_mode in [('api-admin', 'full'), ('full', 'read-only')]:
+    for deployment_scope, smoke_mode in [('api-admin', 'full'), ('full', 'read-only'), ('full', 'full')]:
         env = {**os.environ, 'VERIFY_BASE_URL':'https://fixture.example.test', 'VERIFY_ADMIN_EMAIL':'fixture@example.test',
                'VERIFY_ADMIN_PASSWORD':'fixture-only', 'HOTEL_DEPLOY_SCOPE':deployment_scope,
                'HOTEL_USERS_SMOKE_MODE':smoke_mode}
@@ -165,7 +167,12 @@ globalThis.fetch=async(url,options={})=>{
         lines = result.stdout.strip().splitlines()
         report = json.loads(lines[-2])
         assert report['smtp_send_excluded'] and report['crud'] == report['reset_link_status'] == 'NOT_RUN'
-        assert json.loads(lines[-1]) == [['POST','/api/auth/admin/login'],['POST','/api/auth/activity'],['GET','/api/v1/users']]
+        expected = [['POST','/api/auth/admin/login'],['POST','/api/auth/activity'],['GET','/api/v1/users']]
+        assert report['direct_read'] == 'DENIED'
+        if deployment_scope == smoke_mode == 'full':
+            expected.append(['POST','/api/v1/users'])
+            assert report['direct_write'] == 'DENIED'
+        assert json.loads(lines[-1]) == expected
 
 
 
