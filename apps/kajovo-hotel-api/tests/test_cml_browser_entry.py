@@ -103,3 +103,26 @@ def test_invalid_cutover_flag_fails_startup(tmp_path, monkeypatch):
     monkeypatch.delenv("CML_WEB_JWKS_PATH", raising=False)
     with pytest.raises(RuntimeError, match="CML_BROWSER_ENTRY_ONLY"):
         CmlWebBoundary(FastAPI(), audience="hotel", session_factory=None, resolve_identity=None, ui_root=tmp_path)
+
+
+@pytest.mark.parametrize(("method", "suffix"), [
+    ("POST", ""), ("PATCH", "/1"), ("PATCH", "/1/active"), ("DELETE", "/1"),
+    ("POST", "/1/password/reset-link"), ("POST", "/1/unlock"),
+])
+def test_native_admin_cannot_change_central_accounts(entry_backend, method, suffix):
+    client, factory, cookies, _ = entry_backend
+    client.cookies.set(auth.SESSION_COOKIE_NAME, cookies["native"])
+    result = client.request(method, "/api/v1/users" + suffix, json={"roles": ["admin"]})
+    assert result.status_code == 403
+    assert result.json()["detail"]["code"] == "cml_account_management_required"
+    with factory() as db:
+        assert db.get(PortalUser, 1).email == "entry@example.invalid"
+
+
+def test_production_cannot_disable_central_account_management(tmp_path, monkeypatch):
+    monkeypatch.setenv("CML_BROWSER_ENTRY_ONLY", "0")
+    monkeypatch.delenv("CML_WEB_JWKS_PATH", raising=False)
+    boundary = CmlWebBoundary(FastAPI(), audience="hotel", session_factory=None,
+                              resolve_identity=None, ui_root=tmp_path, production=True)
+    with TestClient(boundary) as client:
+        assert client.patch("/api/v1/users/1", json={}).status_code == 403

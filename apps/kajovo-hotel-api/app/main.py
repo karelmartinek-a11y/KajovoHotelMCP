@@ -163,7 +163,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CmlWebBoundary, audience='hotel', session_factory=SessionLocal,
         resolve_identity=resolve_identity, ui_root=Path(__file__).parent / 'web_ui',
-        hotel_oauth=hotel_mcp.provider,
+        hotel_oauth=hotel_mcp.provider, production=settings.environment.lower() == 'production',
     )
     return app
 

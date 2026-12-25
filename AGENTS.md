@@ -212,6 +212,8 @@ Každá změna, i sebemenší, je dokončena pouze jako jeden atomický celek. P
 
 - Produkční users smoke pro změny omezené na frontend, datovou projekci v housekeeping.py/housekeeping_reservations.py, směrování WhatsApp pro snídaně a nálezy, jejich testy a povolená metadata včetně kajovo-governance.json používá ověřený `HOTEL_USERS_SMOKE_MODE=read-only`; nezakládá uživatele ani nespouští onboardingové SMTP. `select_users_smoke_mode` odmítá tento režim pro ostatní změny API aplikačního kódu a neznámé zdroje. Plný deploy a jeho runtime kontroly se tím nemění.
 
+Správa účtů a oprávnění Hotelu probíhá výhradně v uživatelském rozhraní KájovoCML. V produkci nativní API nepřijme změny účtů ani od správce. Zápisy ověř v izolovaném prostředí. Plná provozní přejímka ověří čtení, odmítnutí přímé správy a přístup z KájovoCML bez zakládání osob a odesílání zpráv.
+
 ## Commit, deploy a produkční ověření
 
 - Před commitem zkontroluj celý diff soubor po souboru a ověř, že nezmizela nesouvisející funkce.

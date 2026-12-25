@@ -40,7 +40,7 @@ def central_write_authorized(claims):
 
 
 class CmlWebBoundary:
-    def __init__(self, app, *, audience, session_factory, resolve_identity, ui_root, hotel_oauth=None):
+    def __init__(self, app, *, audience, session_factory, resolve_identity, ui_root, hotel_oauth=None, production=False):
         self.app = app
         self.audience = audience
         self.session_factory = session_factory
@@ -54,6 +54,7 @@ class CmlWebBoundary:
         if entry_only not in {'0', '1'}:
             raise RuntimeError('CML_BROWSER_ENTRY_ONLY must be 0 or 1')
         self.browser_entry_only = entry_only == '1'
+        self.central_accounts = audience == 'hotel' and (production or self.browser_entry_only)
 
     def _identity(self, claims, selected_role):
         with self.session_factory() as db:
@@ -69,6 +70,15 @@ class CmlWebBoundary:
     async def __call__(self, scope, receive, send):
         if scope['type'] == 'http':
             scope.setdefault('state', {})['cml_browser_entry_only'] = self.browser_entry_only
+            # Signed CML routes are dispatched below after verification. A legacy
+            # session, including a native administrator, cannot change access.
+            if (self.central_accounts and scope['method'] not in {'GET', 'HEAD', 'OPTIONS'}
+                    and (scope['path'] == '/api/v1/users' or scope['path'].startswith('/api/v1/users/'))):
+                await JSONResponse(
+                    {'detail': {'code': 'cml_account_management_required'}},
+                    status_code=403, headers={'Cache-Control': 'no-store'},
+                )(scope, receive, send)
+                return
         if scope['type'] != 'http' or not scope['path'].startswith('/cml-web/'):
             await self.app(scope, receive, send)
             return
