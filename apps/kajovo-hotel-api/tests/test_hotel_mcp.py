@@ -382,7 +382,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
     asyncio.run(run())
 
 
-def test_signed_member_discovery_is_current_and_uses_native_module_permissions(hotel_mcp_app):
+def test_signed_member_discovery_follows_cml_grants_even_in_an_open_session(hotel_mcp_app):
     app, key, factory = hotel_mcp_app
     claims = {
         "sub": "user:" + str(uuid.uuid4()),
@@ -477,6 +477,12 @@ def test_signed_member_discovery_is_current_and_uses_native_module_permissions(h
             assert consent.status_code == 401
             with factory.begin() as db:
                 db.get(PortalUser, 1).is_active = False
+            assert {tool.name for tool in (await sdk.list_tools()).tools} == names
+            claims["grant"]["permissions"] = ["hotel.breakfast"]
+            changed = {tool.name for tool in (await sdk.list_tools()).tools}
+            assert "breakfast_day_get" in changed and "lost_found_list" not in changed
+            assert (await sdk.call_tool("lost_found_list", {"item_type": "found"})).isError
+            claims.pop("grant")
             assert (await http.post("/cml-web/mcp", json={})).status_code == 401
 
     asyncio.run(run())
