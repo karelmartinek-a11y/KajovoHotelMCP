@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -8,9 +9,6 @@ from typing import Any
 APP_ROOT = Path(__file__).resolve().parents[1]
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
-
-from app.main import create_app
-
 
 def _normalize_schema(node: Any) -> Any:
     if isinstance(node, dict):
@@ -43,6 +41,10 @@ def _normalize_openapi(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Only the historical TypeScript client uses this offline contract.
+    os.environ["KAJOVO_API_ENVIRONMENT"] = "test"
+    from app.main import create_app
+
     app = create_app()
     schema = _normalize_openapi(app.openapi())
     output_path = APP_ROOT / "openapi.json"

@@ -11,9 +11,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from app.db.models import PortalUser
+from app.db.models import CmlWebRequest, PortalUser
 from app.security.cml_requests import ReceiptFault, WebRequests
-from app.security.hotel_oauth import ORIGIN, check_active_scope
+from app.security.hotel_oauth import ORIGIN, OWNER, check_active_scope
 from app.security.rbac import parse_identity
 
 
@@ -108,6 +108,14 @@ def _receipt(previous: dict[str, Any]) -> OperationOut:
     )
 
 
+def _legacy_attempt(db, actor, operation_id):
+    # Before isolation, Flow receipts had no marker distinguishing them from personal receipts.
+    # Preserve the original and refuse replay without revealing the owner's response.
+    if actor.key == "service:kajovoflow" and db.get(CmlWebRequest, (OWNER + ":owner", operation_id)):
+        return OperationOut(operation_id=operation_id, state="uncertain")
+    return None
+
+
 def lookup(
     db: Session,
     journal: WebRequests,
@@ -117,7 +125,7 @@ def lookup(
     require_current(db, actor)
     if not any(permission.endswith(":write") for permission in actor.permissions):
         raise HTTPException(403, "hotel_scope_denied")
-    return _receipt(journal.read(actor.key, operation_id, actor.identity()))
+    return _legacy_attempt(db, actor, operation_id) or _receipt(journal.read(actor.key, operation_id, actor.identity()))
 
 
 def execute(
@@ -135,6 +143,9 @@ def execute(
     success_status: int,
 ) -> OperationOut:
     require_current(db, actor, permission)
+    legacy = _legacy_attempt(db, actor, operation_id)
+    if legacy:
+        return legacy
     encoded = json.dumps(
         arguments, ensure_ascii=False, sort_keys=True, separators=(",", ":")
     ).encode()

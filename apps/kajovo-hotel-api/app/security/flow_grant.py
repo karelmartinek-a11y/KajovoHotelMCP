@@ -27,6 +27,11 @@ async def issue_flow(request, fields, provider, resource, scopes):
     if fields != {"resource": [resource], "grant_type": ["client_credentials"],
                   "scope": [" ".join(scopes)]}:
         return JSONResponse({"error": "invalid_request"}, status_code=400, headers=headers)
-    token = await run_in_threadpool(provider.issue_flow_token)
+    from app.security import hotel_authority
+
+    epoch = await hotel_authority.authorize(CLIENT, scopes)
+    if not epoch:
+        return JSONResponse({"error": "invalid_client"}, status_code=401, headers=headers)
+    token = await run_in_threadpool(provider.issue_flow_token, epoch)
     return JSONResponse({"access_token": token, "token_type": "Bearer", "expires_in": 300,
                          "scope": " ".join(scopes)}, headers=headers)

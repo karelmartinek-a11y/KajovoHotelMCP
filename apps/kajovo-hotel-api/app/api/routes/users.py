@@ -265,6 +265,7 @@ def create_user(payload: PortalUserCreate, request: Request, db: Session = Depen
 
 @router.patch("/{user_id}", response_model=PortalUserRead)
 def update_user(
+    request: Request,
     user_id: int,
     payload: PortalUserUpdate,
     db: Session = Depends(get_db),
@@ -281,7 +282,7 @@ def update_user(
     ).scalar_one_or_none()
     if conflict is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="E-mail už používá jiný uživatel.")
-    if was_admin and "admin" not in new_roles and user.is_active and _count_active_admins(db) <= 1:
+    if not getattr(request.state, "cml_web_claims", None) and was_admin and "admin" not in new_roles and user.is_active and _count_active_admins(db) <= 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Nelze odebrat administrátorskou roli poslednímu aktivnímu administrátorovi.",
@@ -304,6 +305,7 @@ def update_user(
 
 @router.patch("/{user_id}/active", response_model=PortalUserRead)
 def set_user_active(
+    request: Request,
     user_id: int,
     payload: PortalUserStatusUpdate,
     db: Session = Depends(get_db),
@@ -311,7 +313,7 @@ def set_user_active(
     user = db.get(PortalUser, user_id)
     if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uživatel nebyl nalezen.")
-    if _is_admin_user(user) and user.is_active and not payload.is_active and _count_active_admins(db) <= 1:
+    if not getattr(request.state, "cml_web_claims", None) and _is_admin_user(user) and user.is_active and not payload.is_active and _count_active_admins(db) <= 1:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Nelze deaktivovat posledního aktivního administrátora.",

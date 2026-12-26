@@ -28,6 +28,7 @@ async def consent(
     media_type: str,
     body: bytes,
     subject: str,
+    epoch: int,
 ) -> Response:
     if method == "GET" and not query:
         return HTMLResponse(PAGE, headers=HEADERS)
@@ -47,7 +48,7 @@ async def consent(
         if payload["action"] == "inspect":
             result = await run_in_threadpool(provider.pending_details, payload["ticket"])
         elif payload["action"] == "approve":
-            redirect = await run_in_threadpool(provider.approve, payload["ticket"], subject)
+            redirect = await run_in_threadpool(provider.approve, payload["ticket"], subject, epoch)
             result = {"redirect": redirect}
         else:
             raise ValueError("invalid_ticket")

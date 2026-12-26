@@ -27,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.db.models import HotelOAuthClient, HotelOAuthGrant
 from app.db.warehouse import Warehouse
+from app.security import hotel_authority
 
 ORIGIN = "https://hotel.hcasc.cz"
 ISSUER = ORIGIN + "/hotel-oauth"
@@ -118,7 +119,8 @@ def check_active_scope(db: Session, digest: str, permission: str | None) -> bool
     return bool(
         row is not None
         and row.payload["resource"] == RESOURCE
-        and row.payload["subject"] == OWNER
+        and (row.payload["subject"] == ("kajovoflow" if row.client_id == "kajovoflow" else OWNER)
+             or (row.client_id == "kajovoflow" and row.payload["subject"] == OWNER and "epoch" not in row.payload))
         and (permission is None or permission in row.payload["scopes"])
     )
 
@@ -138,7 +140,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
 
     def _client(self, client_id: str) -> OAuthClientInformationFull | None:
         with self.sessions() as db:
-            if client_id == "kajovoflow":
+            if client_id in {"kajovoflow", "kajovorecepce"}:
                 return None
             row = db.get(HotelOAuthClient, client_id)
             return OAuthClientInformationFull.model_validate(row.payload) if row else None
@@ -149,7 +151,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
     def _register(self, client: OAuthClientInformationFull) -> None:
         if (
             not client.client_id
-            or client.client_id == "kajovoflow"
+            or client.client_id in {"kajovoflow", "kajovorecepce"}
             or client.token_endpoint_auth_method != "none"
             or not client.redirect_uris
             or len(client.redirect_uris) > 4
@@ -215,7 +217,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
     ) -> str:
         return await run_in_threadpool(self._authorize, client, params)
 
-    def approve(self, ticket: str, subject: str) -> str:
+    def approve(self, ticket: str, subject: str, epoch: int) -> str:
         if subject != OWNER or not re.fullmatch(r"[A-Za-z0-9_-]{43}", ticket):
             raise PermissionError("Připojení vyžaduje ověřeného vlastníka.")
         with self.sessions() as db, db.begin():
@@ -232,7 +234,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
                     "client_id": row.payload["client_id"],
                     "scopes": params.scopes or list(DEFAULT_SCOPES),
                     "resource": RESOURCE,
-                    "subject": OWNER,
+                    "subject": OWNER, "epoch": epoch,
                     "code_challenge": params.code_challenge,
                     "redirect_uri": str(params.redirect_uri),
                     "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
@@ -278,11 +280,14 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
             return None
         return RefreshToken.model_validate({**values, "token": refresh_token})
 
-    def issue_flow_token(self) -> str:
+    def issue_flow_token(self, epoch: int) -> str:
         from sqlalchemy import delete
 
         with self.sessions() as db, db.begin():
-            from sqlalchemy.dialects.postgresql import insert
+            if db.get_bind().dialect.name == "sqlite":
+                from sqlalchemy.dialects.sqlite import insert
+            else:
+                from sqlalchemy.dialects.postgresql import insert
 
             db.execute(insert(HotelOAuthClient).values(
                 id="kajovoflow", created_at=int(time.time()),
@@ -291,10 +296,10 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
             db.execute(delete(HotelOAuthGrant).where(HotelOAuthGrant.expires_at <= int(time.time())))
             return _put(db, "access", secrets.token_urlsafe(32), 300, {
                 "client_id": "kajovoflow", "scopes": list(SCOPES),
-                "resource": RESOURCE, "subject": OWNER,
+                "resource": RESOURCE, "subject": "kajovoflow", "epoch": epoch,
             })
 
-    def issue_reception_token(self, binding: str, scope: str) -> str:
+    def issue_reception_token(self, binding: str, scope: str, epoch: int) -> str:
         from sqlalchemy import delete
 
         from app.security.reception_grant import CLIENT
@@ -318,7 +323,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
             ))
             return _put(db, "access", secrets.token_urlsafe(32), 300, {
                 "client_id": CLIENT, "scopes": [scope], "binding": binding,
-                "resource": RESOURCE, "subject": CLIENT,
+                "resource": RESOURCE, "subject": CLIENT, "epoch": epoch,
             })
 
     async def load_access_token(self, token: str) -> AccessToken | None:
@@ -331,11 +336,29 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
             if (not digest or digest != binding() or values["scopes"] not in ([s] for s in RECEPTION_SCOPES)
                     or values["subject"] != CLIENT):
                 return None
-        return (
-            AccessToken.model_validate({**values, "token": token}) if values is not None else None
-        )
+        if values is None or values["resource"] != RESOURCE:
+            return None
+        client = values["client_id"]
+        actor = client if client in (CLIENT, "kajovoflow") else "owner"
+        if actor == "kajovoflow" and values["subject"] == OWNER and "epoch" not in values:
+            # Previously minted machine tokens remain service tokens for their final 300 seconds.
+            values["subject"] = actor
+        if values["subject"] != (OWNER if actor == "owner" else actor):
+            return None
+        if not await hotel_authority.authorize(actor, values["scopes"], values.get("epoch"), legacy=True):
+            return None
+        return AccessToken.model_validate({**values, "token": token})
 
-    def _exchange(self, client_id: str, kind: str, value: str, scopes: list[str]) -> OAuthToken:
+    async def _verified_exchange(self, client_id, kind, value, scopes):
+        stored = await run_in_threadpool(self._load, kind, value)
+        if not stored or stored["client_id"] != client_id or stored["subject"] != OWNER:
+            raise TokenError("invalid_grant")
+        epoch = await hotel_authority.authorize("owner", scopes, stored.get("epoch"), legacy=True)
+        if not epoch:
+            raise TokenError("invalid_grant")
+        return await run_in_threadpool(self._exchange, client_id, kind, value, scopes, epoch)
+
+    def _exchange(self, client_id: str, kind: str, value: str, scopes: list[str], epoch: int) -> OAuthToken:
         with self.sessions() as db, db.begin():
             if not _lock_client(db, client_id):
                 raise TokenError("invalid_grant")
@@ -365,7 +388,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
                 "client_id": client_id,
                 "scopes": scopes,
                 "resource": RESOURCE,
-                "subject": OWNER,
+                "subject": OWNER, "epoch": epoch,
             }
             access = _put(db, "access", family, 3600, base)
             refresh = _put(db, "refresh", family, 30 * 86400, base)
@@ -382,8 +405,7 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
         client: OAuthClientInformationFull,
         authorization_code: AuthorizationCode,
     ) -> OAuthToken:
-        return await run_in_threadpool(
-            self._exchange,
+        return await self._verified_exchange(
             client.client_id,
             "code",
             authorization_code.code,
@@ -396,8 +418,8 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
         refresh_token: RefreshToken,
         scopes: list[str],
     ) -> OAuthToken:
-        return await run_in_threadpool(
-            self._exchange, client.client_id, "refresh", refresh_token.token, scopes
+        return await self._verified_exchange(
+            client.client_id, "refresh", refresh_token.token, scopes
         )
 
     def _revoke(self, token: RefreshToken | AccessToken) -> None:

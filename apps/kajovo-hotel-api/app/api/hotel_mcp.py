@@ -43,9 +43,9 @@ from app.api.schemas import (
     InventoryMovementRead,
     IssueCreate,
     IssueUpdate,
+    LocaleUpdate,
     LostFoundItemCreate,
     LostFoundItemUpdate,
-    LocaleUpdate,
     ReservationAmenityKind,
     ReservationAmenityState,
     ReservationRequirementConfirm,
@@ -59,7 +59,7 @@ from app.db.models import (
     LostFoundStatus,
 )
 from app.db.warehouse import Warehouse
-from app.security import reception_grant
+from app.security import hotel_authority, reception_grant
 from app.security.cml_requests import ReceiptFault, WebRequests, owner_key
 from app.security.hotel_oauth import (
     BREAKFAST_READ,
@@ -447,6 +447,17 @@ class HotelMCP:
                     session={"actor_type": "service"},
                     oauth_digest=access_digest(authenticated),
                 )
+            elif (authenticated is not None and authenticated.resource == RESOURCE
+                  and authenticated.client_id == authenticated.subject == "kajovoflow"
+                  and authenticated.scopes and set(authenticated.scopes) <= set(SCOPES)):
+                actor = Principal(
+                    key="service:kajovoflow",
+                    permissions=frozenset(authenticated.scopes),
+                    session={"actor_type": "service", "email": "service:kajovoflow",
+                             "role": "service", "active_role": "service", "cml_permissions": authenticated.scopes},
+                    oauth_digest=access_digest(authenticated),
+                    breakfast_manager=BREAKFAST_WRITE in authenticated.scopes,
+                )
             elif (
                 authenticated is None
                 or authenticated.resource != RESOURCE
@@ -560,36 +571,41 @@ class HotelMCP:
             )
 
     def _register(self) -> None:
-        def acting(subject: str) -> str:
+        async def acting(subject: str) -> str:
             from uuid import UUID
 
-            if subject == OWNER:
-                return subject
-            if subject.startswith("user:") and str(UUID(subject[5:])) == subject[5:]:
-                return subject
-            raise ToolError("reception_actor_invalid")
+            actor = principal.get()
+            valid = subject == OWNER or (subject.startswith("user:") and str(UUID(subject[5:])) == subject[5:])
+            if (not actor or actor.key != reception_grant.CLIENT or reception_grant.EDIT not in actor.permissions
+                    or not valid or not await hotel_authority.authorize(
+                        reception_grant.CLIENT, [reception_grant.EDIT], subject=subject)):
+                raise ToolError("reception_actor_invalid")
+            return subject
 
         @self.server.tool(annotations=CREATE)
         async def reception_contact(subject: str, item_id: int, contact: recepce.Contact) -> dict[str, Any]:
             """Zaznamenej pokus recepčního o kontakt. Nález nevracej a nikoho nekontaktuj."""
+            await acting(subject)
             return await run_in_threadpool(
                 self._read, reception_grant.EDIT,
-                lambda db: recepce.save_contact(item_id, contact, acting(subject), db),
+                lambda db: recepce.save_contact(item_id, contact, subject, db),
             )
 
         @self.server.tool(annotations=CHANGE)
         async def reception_diet(subject: str, order_id: int, selection: recepce.Selection) -> dict[str, Any]:
             """Změň dietu jednoho hosta od zítřka do konce stejného pobytu."""
+            await acting(subject)
             return await run_in_threadpool(
                 self._read, reception_grant.EDIT,
                 lambda db: recepce.set_diet(
-                    db, order_id, selection, acting(subject), recepce.today() + timedelta(days=1)
+                    db, order_id, selection, subject, recepce.today() + timedelta(days=1)
                 ),
             )
 
         @self.server.tool(annotations=READ)
         async def reception_receipt(subject: str, operation_id: UUID4, kind: Literal["contact", "diet"]) -> dict[str, Any]:
             """Ověř uložení konkrétního výsledku recepčního bez opakování zápisu."""
+            await acting(subject)
             def load(db: Session) -> dict[str, Any]:
                 from sqlalchemy import select
 
@@ -597,7 +613,7 @@ class HotelMCP:
 
                 model = ReceptionContact if kind == "contact" else GuestBreakfastDiet
                 entry = db.scalar(select(model).filter_by(operation_id=str(operation_id)))
-                if not entry or (entry.subject if kind == "contact" else entry.actor) != acting(subject):
+                if not entry or (entry.subject if kind == "contact" else entry.actor) != subject:
                     return {"confirmed": False}
                 common = dict(confirmed=True, operation_id=str(operation_id), kind=kind)
                 if kind == "contact":

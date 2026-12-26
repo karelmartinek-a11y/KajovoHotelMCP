@@ -79,7 +79,7 @@ def test_persisted_web_session_denies_business_and_has_no_voice_host(entry_backe
     assert client.get("/api/v1/users").status_code == 403
     assert client.get("/api/auth/profile").status_code == 403
     assert client.get("/api/v1/admin/voice-core/original-identity", headers={"Sec-Fetch-Site": "same-origin"}).status_code == 404
-    assert client.get("/api/auth/me").status_code == 200
+    assert client.get("/api/auth/me").status_code == 403
 
 
 def test_only_signed_cml_accesses_real_data_and_native_headers_cannot_forge_cml(entry_backend):
@@ -126,3 +126,56 @@ def test_production_cannot_disable_central_account_management(tmp_path, monkeypa
                               resolve_identity=None, ui_root=tmp_path, production=True)
     with TestClient(boundary) as client:
         assert client.patch("/api/v1/users/1", json={}).status_code == 403
+
+
+@pytest.mark.parametrize("route", [
+    "auth/login", "auth/admin/login", "auth/request-password-reset", "auth/reset-password",
+    "auth/admin/hint", "auth/profile", "auth/unlock", "auth/change-password", "auth/locale",
+    "v1/device/register", "v1/device/verify", "v1/device/challenge", "v1/device/status", "v1/admin/profile",
+])
+def test_local_account_endpoints_are_closed_even_with_a_cookie(entry_backend, route):
+    client, _, cookies, _ = entry_backend
+    client.cookies.set(auth.SESSION_COOKIE_NAME, cookies["native"])
+    for method in ("GET", "POST", "PATCH"):
+        response = client.request(method, "/api/" + route)
+        assert response.status_code == 403
+        assert "set-cookie" not in response.headers
+
+
+def test_production_worker_handover_and_route_inventory(monkeypatch, tmp_path):
+    import asyncio
+
+    from app import main
+
+    marker = tmp_path / "active"
+    monkeypatch.setenv("HOTEL_WORKER_GATE", str(marker))
+    monkeypatch.setattr(main.settings, "environment", "production")
+    monkeypatch.setattr(main.settings, "breakfast_scheduler_enabled", True)
+    monkeypatch.setattr(main.settings, "lost_found_whatsapp_enabled", True)
+    for name in ("initialize_database", "initialize_warehouses", "ensure_admin_profile"):
+        monkeypatch.setattr(main, name, lambda *_args, **_kwargs: pytest.fail("unexpected initialization"))
+    started = []
+
+    async def loop():
+        started.append(True)
+        await asyncio.sleep(60)
+
+    for name in ("breakfast_scheduler_loop", "breakfast_whatsapp_loop", "lost_found_whatsapp_loop"):
+        monkeypatch.setattr(main, name, loop)
+    app = main.create_app()
+    paths = app.openapi()["paths"]
+    assert {p for p in paths if p.startswith("/api/auth")} == {"/api/auth/locale"}
+    assert not any(p.startswith(("/api/v1/admin/profile", "/api/v1/device")) for p in paths)
+    assert all(set(spec) <= {"get", "patch"} for p, spec in paths.items() if p.startswith("/api/v1/users"))
+
+    async def verify():
+        async with app.router.lifespan_context(app):
+            await asyncio.sleep(0.1)
+            assert not started
+            marker.touch()
+            await asyncio.wait_for(app.state.worker_gate, 2)
+            await asyncio.sleep(0)
+            assert len(started) == 3
+        assert app.state.breakfast_scheduler_task.cancelled()
+
+    asyncio.run(verify())

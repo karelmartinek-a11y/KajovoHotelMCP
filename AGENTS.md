@@ -433,3 +433,11 @@ z obou skladů v CML nerozšiřuje stávající OAuth souhlasy.
 Při změně katalogu obnov [přehled](docs/HOTEL_NASTROJE.md) podle
 [kontraktu](docs/CML_HOTEL_MCP.md). Zkoušky světel i odesílání prováděj
 s izolovanými adaptéry.
+
+## Centrální účty a předání provozu
+
+Běžné spuštění registruje pouze centrální profily a úpravu jazyka pod podpisem CML.
+Staré přihlašovací kontrakty patří pouze izolovaným testům. Při vydání dodrž
+[řízení přístupu a předání práce](docs/HOTEL_CML_PRAVA.md). Nepoužívej
+force-recreate pro předání živého API. Ověř v CML klienta kajovohotel-access
+a zachovej samostatnou identitu Flow i původní žurnál.

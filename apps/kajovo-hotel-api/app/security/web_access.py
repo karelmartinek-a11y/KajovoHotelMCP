@@ -13,7 +13,6 @@ MODULES = {
     "hotel.inventory.drogerie": "inventory_drogerie",
 }
 WAREHOUSE_MODULES = {warehouse.value: f"inventory_{warehouse.value}" for warehouse in Warehouse}
-LEGACY_WAREHOUSE_GRANT = "hotel.inventory"
 PATH_MODULES = {
     "recepce": "recepce",
     "housekeeping": "housekeeping",
@@ -58,12 +57,10 @@ def grant_permissions(claims):
         or not values
         or any(not isinstance(value, str) for value in values)
         or len(set(values)) != len(values)
-        or any(value not in MODULES and value != LEGACY_WAREHOUSE_GRANT for value in values)
+        or any(value not in MODULES for value in values)
     ):
         raise AssertionDenied("module_grant_invalid")
     modules = {MODULES[value] for value in values if value in MODULES}
-    if LEGACY_WAREHOUSE_GRANT in values:
-        modules.update(WAREHOUSE_MODULES.values())
     return {f"{module}:{action}" for module in modules for action in ("read", "write")}
 
 

@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -110,27 +111,58 @@ def create_app() -> FastAPI:
             response.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
         return response
 
-    app.include_router(auth_router)
+    # Only the isolated historical client suite builds a native authentication surface.
+    central = settings.environment.lower() != "test" or os.getenv("CML_BROWSER_ENTRY_ONLY") == "1"
+    if central:
+        from app.api.routes.auth import update_portal_locale
+
+        app.add_api_route("/api/auth/locale", update_portal_locale, methods=["PATCH"])
+    else:
+        app.include_router(auth_router)
+        app.include_router(device_router)
+        app.include_router(profile_router)
     app.include_router(health_router)
     app.include_router(breakfast_router)
     app.include_router(breakfast_whatsapp_router)
     app.include_router(housekeeping_router)
     app.include_router(recepce_router)
-    app.include_router(device_router)
     app.include_router(lost_found_router)
     app.include_router(issues_router)
     app.include_router(egg_orders_router)
     app.include_router(inventory_router)
-    app.include_router(users_router)
+    if central:
+        # Keep router dependencies. CML provisions new profiles via the signed profile contract.
+        from fastapi import APIRouter
+
+        profiles = APIRouter()
+        profiles.routes.extend(route for route in users_router.routes
+                               if route.methods <= {"GET", "PATCH"} and "/password" not in route.path)
+        app.include_router(profiles)
+    else:
+        app.include_router(users_router)
     app.include_router(settings_router)
-    app.include_router(profile_router)
 
     @app.on_event("startup")
     async def startup_scheduler() -> None:
-        initialize_database()
-        initialize_warehouses()
-        with SessionLocal() as db:
-            ensure_admin_profile(db, settings, sync_from_env=has_explicit_admin_env())
+        gate = os.getenv("HOTEL_WORKER_GATE")
+        if not gate:
+            initialize_database()
+            initialize_warehouses()
+        if not central:
+            with SessionLocal() as db:
+                ensure_admin_profile(db, settings, sync_from_env=has_explicit_admin_env())
+        if gate:
+            app.state.worker_gate = asyncio.create_task(await_handover(Path(gate)))
+        else:
+            start_workers()
+
+    async def await_handover(marker: Path) -> None:
+        # The operator releases this version only after the previous writer has drained.
+        while not marker.is_file():
+            await asyncio.sleep(0.5)
+        start_workers()
+
+    def start_workers() -> None:
         if settings.breakfast_scheduler_enabled:
             app.state.breakfast_scheduler_task = asyncio.create_task(breakfast_scheduler_loop())
         if settings.lost_found_whatsapp_enabled:
@@ -139,6 +171,11 @@ def create_app() -> FastAPI:
 
     @app.on_event("shutdown")
     async def shutdown_scheduler() -> None:
+        gate = getattr(app.state, "worker_gate", None)
+        if gate is not None:
+            gate.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await gate
         notification_task = getattr(app.state, "breakfast_whatsapp_task", None)
         if notification_task is not None:
             notification_task.cancel()
@@ -156,14 +193,13 @@ def create_app() -> FastAPI:
                 await whatsapp_task
 
 
-    from pathlib import Path
 
     from app.security.cml_web import CmlWebBoundary
     from app.services.cml_identity import resolve_identity
     app.add_middleware(
         CmlWebBoundary, audience='hotel', session_factory=SessionLocal,
         resolve_identity=resolve_identity, ui_root=Path(__file__).parent / 'web_ui',
-        hotel_oauth=hotel_mcp.provider, production=settings.environment.lower() == 'production',
+        hotel_oauth=hotel_mcp.provider, production=central,
     )
     return app
 

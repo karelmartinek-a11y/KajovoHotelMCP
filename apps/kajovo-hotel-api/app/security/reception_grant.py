@@ -38,6 +38,11 @@ async def issue(request, fields, provider, resource):
     scope = fields.get("scope", [""])[0]
     if scope not in SCOPES or fields != {"resource": [resource], "grant_type": ["client_credentials"], "scope": [scope]}:
         return JSONResponse({"error": "invalid_request"}, status_code=400, headers=headers)
-    token = await run_in_threadpool(provider.issue_reception_token, expected, scope)
+    from app.security import hotel_authority
+
+    epoch = await hotel_authority.authorize(CLIENT, [scope])
+    if not epoch:
+        return JSONResponse({"error": "invalid_client"}, status_code=401, headers=headers)
+    token = await run_in_threadpool(provider.issue_reception_token, expected, scope, epoch)
     return JSONResponse({"access_token": token, "token_type": "Bearer", "expires_in": 300,
                          "scope": scope}, headers=headers)

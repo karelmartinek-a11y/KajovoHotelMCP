@@ -54,6 +54,15 @@ WEB_CONSENT = "/cml-web/oauth/consent"
 
 @pytest.fixture
 def hotel_mcp_app(monkeypatch, tmp_path):
+    from app.security.hotel_oauth import SCOPES
+    from app.security.reception_grant import SCOPES as RECEPTION_SCOPES
+
+    async def authority(actor, subject=None):
+        if actor == "rooms":
+            return {"recipients": []}
+        return {"allowed": True, "epoch": 1, "scopes": list(RECEPTION_SCOPES if actor == "kajovorecepce" else SCOPES)}
+
+    monkeypatch.setattr("app.security.hotel_authority.decision", authority)
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -1449,3 +1458,73 @@ def test_overview_keeps_working_cards_when_one_store_fails(hotel_mcp_app, monkey
     assert accessed == [Warehouse.DRUGSTORE]
     assert result.new_lost_found == 3 and result.open_issues is None
     assert result.unavailable == ["drogerie"] and not result.warehouses
+
+
+def test_flow_is_a_revocable_service_with_separate_receipts(hotel_mcp_app, monkeypatch, tmp_path):
+    from app.db.models import CmlWebRequest
+    from app.security import flow_grant
+    from app.security.hotel_oauth import OWNER, SCOPES
+
+    app, _, factory = hotel_mcp_app
+    secret = uuid.uuid4().hex
+    digest = tmp_path / "binding"
+    digest.write_text(hashlib.sha256((flow_grant.CLIENT + ":" + secret).encode()).hexdigest())
+    monkeypatch.setattr(flow_grant, "DIGEST", digest)
+    legacy = str(uuid.uuid4())
+    with factory.begin() as db:
+        db.add(CmlWebRequest(owner=OWNER + ":owner", request_id=legacy, fingerprint="a"*64,
+                             permission="issues:write", state="completed", response_status=201,
+                             response_json='{"id":321}'))
+
+    async def run():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN) as http,
+        ):
+            fields = dict(resource=RESOURCE, grant_type="client_credentials", scope=" ".join(SCOPES))
+            result = await http.post(ISSUER + "/token", data=fields, auth=(flow_grant.CLIENT, secret))
+            assert result.status_code == 200
+            http.headers["Authorization"] = "Bearer " + result.json()["access_token"]
+            async with (
+                streamable_http_client(RESOURCE, http_client=http) as (read, write, *_),
+                ClientSession(read, write) as sdk,
+            ):
+                await sdk.initialize()
+                names = {t.name for t in (await sdk.list_tools()).tools}
+                assert "issue_create" in names and "hotel_locale_set" not in names
+                old = await sdk.call_tool("hotel_operation_get", {"operation_id": legacy})
+                assert old.structuredContent["state"] == "uncertain"
+                assert "321" not in str(old.structuredContent.get("record_id"))
+                oid = str(uuid.uuid4())
+                args = {"operation_id": oid, "issue": {"title": "Fixture", "location": "Fixture", "priority": "high"}}
+                created = await sdk.call_tool("issue_create", args)
+                assert not created.isError, created.content
+                assert created.structuredContent["state"] == "completed"
+                with factory() as db:
+                    assert db.get(CmlWebRequest, ("service:kajovoflow", oid))
+                    assert not db.get(CmlWebRequest, (OWNER + ":owner", oid))
+
+                async def revoked(actor, subject=None):
+                    return {"allowed": False, "scopes": []}
+
+                monkeypatch.setattr("app.security.hotel_authority.decision", revoked)
+                assert (await http.post("/mcp", json={})).status_code == 401
+
+    asyncio.run(run())
+
+
+def test_cml_epoch_revocation_and_legacy_cutover(monkeypatch):
+    from app.security import hotel_authority
+
+    async def authority(actor, subject=None):
+        return {"epoch": 5, "allowed": True, "scopes": [BREAKFAST_READ]}
+
+    monkeypatch.setattr(hotel_authority, "decision", authority)
+    monkeypatch.setenv("HOTEL_LEGACY_OWNER_EPOCH", "4")
+    check = hotel_authority.authorize
+    assert asyncio.run(check("owner", [BREAKFAST_READ], 5)) == 5
+    assert asyncio.run(check("owner", [BREAKFAST_READ], 4)) is None
+    assert asyncio.run(check("owner", [BREAKFAST_READ], legacy=True)) is None
+    assert asyncio.run(check("owner", [BREAKFAST_WRITE], 5)) is None
+    monkeypatch.setenv("HOTEL_LEGACY_OWNER_EPOCH", "5")
+    assert asyncio.run(check("owner", [BREAKFAST_READ], legacy=True)) == 5

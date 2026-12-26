@@ -59,6 +59,7 @@ ROLE_PERMISSIONS: dict[Role, set[Permission]] = {
 }
 
 ROLE_ALIASES: dict[str, str] = {
+    "service": "service",
     'admin': 'admin',
     'pokojská': 'pokojská',
     'pokojska': 'pokojská',
@@ -76,6 +77,7 @@ ROLE_ALIASES: dict[str, str] = {
 }
 
 ROLE_AUDIT_EXPORT: dict[str, str] = {
+    "service": "service",
     'admin': 'admin',
     'pokojská': 'housekeeping',
     'údržba': 'maintenance',

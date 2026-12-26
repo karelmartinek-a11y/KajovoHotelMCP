@@ -134,7 +134,7 @@ try{
  }
  // A preference is saved by the original profile route, then confirmed by a fresh identity read.
  console.log('PREFERENCE start');role='member';await page.goto(origin+prefix+'?view=rooms&lang=cs');await page.locator('#content[aria-busy=false]').waitFor();console.log('PREFERENCE select');await page.locator('select[name=locale]').selectOption('ml');await page.waitForURL(/lang=ml/);await page.locator('#content[aria-busy=false]').waitFor();assert.equal(await page.locator('html').getAttribute('lang'),'ml');
- await page.goto(origin+prefix+'?view=rooms');await page.waitForURL(/lang=ml/);assert.equal(await page.locator('select[name=locale]').inputValue(),'ml');
+ await page.goto(origin+prefix+'?view=rooms');await page.waitForURL(/lang=ml/);await page.locator('#content[aria-busy=false]').waitFor();await page.waitForLoadState('networkidle');assert.equal(await page.locator('select[name=locale]').inputValue(),'ml');
  assert.deepEqual(failedRequests,[],'Every signed qualification request must succeed');
  console.log('PREFERENCE passed');closing=true;await page.goto('about:blank');console.log('CLEANUP blank');await context.close();console.log('CLEANUP context');console.log('PASS persisted own language and reload without business writes');
 }finally{if(err.includes('ERROR:'))console.error(err);if(browser)await browser.close();if(process.env.HOTEL_CML_TEST_IMAGE)spawnSync('docker',['stop',container],{stdio:'ignore'});child.kill('SIGTERM');await rm(keyDir,{recursive:true,force:true});}

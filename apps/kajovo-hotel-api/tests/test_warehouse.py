@@ -53,7 +53,6 @@ def test_cml_warehouse_data_and_legacy_default_are_isolated(cml_api_request, api
     (["hotel.inventory.snidane"], {"snidane"}),
     (["hotel.inventory.drogerie"], {"drogerie"}),
     (["hotel.inventory.snidane", "hotel.inventory.drogerie"], {"snidane", "drogerie"}),
-    (["hotel.inventory"], {"snidane", "drogerie"}),
 ])
 def test_warehouse_grants_apply_to_manifest_reads_and_writes(cml_api_request, grants, visible):
     base = "/api/v1/inventory"
@@ -102,3 +101,7 @@ def test_receipt_and_duplicate_selector_respect_warehouse_permission(cml_api_req
         hotel.execute("UPDATE cml_web_request SET permission = 'inventory:write' WHERE request_id = ?", (ident,))
     assert cml_api_request("/api/request-status", params=receipt, permissions=drugstore)[0] == 403
     assert cml_api_request("/api/request-status", params=receipt, permissions=breakfast + drugstore)[1]["body"] == item
+
+
+def test_only_cml_can_expand_an_old_warehouse_grant(cml_api_request):
+    assert cml_api_request("/ui-manifest.json", permissions=["hotel.inventory"])[0] in (401, 403)

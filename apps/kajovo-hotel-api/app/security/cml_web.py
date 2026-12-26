@@ -79,6 +79,10 @@ class CmlWebBoundary:
                     status_code=403, headers={'Cache-Control': 'no-store'},
                 )(scope, receive, send)
                 return
+            if self.central_accounts and scope["path"].startswith(("/api/auth/", "/api/v1/device", "/api/v1/admin/profile")):
+                await JSONResponse({"detail": {"code": "cml_browser_entry_required"}},
+                                   status_code=403, headers={"Cache-Control": "no-store"})(scope, receive, send)
+                return
         if scope['type'] != 'http' or not scope['path'].startswith('/cml-web/'):
             await self.app(scope, receive, send)
             return
@@ -109,6 +113,12 @@ class CmlWebBoundary:
             if scope['method'] not in {'GET', 'HEAD'} and not hmac.compare_digest(headers.get('x-csrf-token', ''), claims['csrf']):
                 raise AssertionDenied('csrf_denied')
             suffix = scope['path'][len('/cml-web/'):]
+            if self.central_accounts and (
+                (suffix.startswith("api/auth/") and (suffix != "api/auth/locale" or scope["method"] != "PATCH"))
+                or suffix.startswith(("api/v1/device", "api/v1/admin/profile"))
+                or (suffix.startswith("api/v1/users") and scope["method"] not in {"GET", "PATCH"})
+            ):
+                raise AssertionDenied("central_credentials_only")
             if central_administrator(claims):
                 allowed=(suffix=='api/profiles' or re.fullmatch(r'api/profiles/[0-9a-f-]{36}',suffix) or
                          (self.audience=='hotel' and re.fullmatch(r'api/v1/users/[1-9][0-9]*(?:/(?:roles|active))?',suffix)) or
@@ -153,7 +163,7 @@ class CmlWebBoundary:
                     raise AssertionDenied('hotel_oauth_owner_required')
                 response = await hotel_consent(
                     self.hotel_oauth, scope['method'], query,
-                    headers.get('content-type', '').split(';')[0], bytes(body), claims['sub'],
+                    headers.get('content-type', '').split(';')[0], bytes(body), claims['sub'], claims['epoch'],
                 )
                 await response(scope, receive, send)
                 return

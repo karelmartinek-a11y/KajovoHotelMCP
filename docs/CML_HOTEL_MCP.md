@@ -49,3 +49,8 @@ Osvětlení se řídí přes KájovoSmart. Přímý OAuth řízení světel nez�
 fyzický povel ani odeslání zprávy.
 
 MailAI používá vlastní OAuth registraci s PKCE pro všech dvanáct čtecích a zápisových rozsahů. Kód při připojení převezme místní klient na přesné adrese `http://127.0.0.1:39761/mailai/callback`.
+
+## Centrální řízení přímých připojení
+
+Vazbu na aktuální oprávnění, životnost souhlasu, adresáty pokojové služby
+a obnovu starých operací Flow popisuje [kontrakt CML](HOTEL_CML_PRAVA.md).

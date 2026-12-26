@@ -17,14 +17,12 @@ from app.api.routes.lost_found import list_lost_found_items
 from app.api.schemas import HousekeepingRoomsOverview, LostFoundItemType, LostFoundStatus
 from app.db.models import (
     LostFoundItem,
-    PortalUser,
-    PortalUserRole,
     ReceptionContact,
     ReceptionRoomChange,
 )
 from app.db.session import get_db
+from app.security import hotel_authority
 from app.security.cml_assertion import central_administrator
-from app.security.rbac import parse_role
 from app.services.breakfast.people import Selection, people, set_diet
 
 
@@ -234,12 +232,9 @@ def service_context(payload: RoomService, db: Session = Depends(get_db)):
     }
     if payload.reservation_id not in matches or current["date"] != today():
         raise HTTPException(409, "Pobyt není aktuální. Obnovte seznam pokojů.")
-    roles = db.execute(
-        select(PortalUserRole.user_id, PortalUserRole.role)
-        .join(PortalUser)
-        .where(PortalUser.is_active.is_(True))
-    )
-    recipients = sorted({str(uid) for uid, role in roles if parse_role(role) == "pokojská"})
+    from anyio import from_thread
+
+    recipients = from_thread.run(hotel_authority.recipients)
     return {"selection": payload.model_dump(), "recipients": recipients, "day": current["date"]}
 
 

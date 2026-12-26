@@ -85,6 +85,8 @@ class WebVerifier:
             subject = claims.get("sub", "")
             if subject != "KRMAR78" and not re.fullmatch(r"user:[0-9a-f-]{36}", str(subject)):
                 raise AssertionDenied("invalid_subject")
+            if subject == "KRMAR78" and (claims.get("role") != "admin" or claims.get("nativeId") is not None or "grant" in claims):
+                raise AssertionDenied("invalid_owner")
             if claims.get("role") not in {"admin", "member"}:
                 raise AssertionDenied("invalid_role")
             if subject != "KRMAR78" and not central_administrator(claims) and not central_settings(claims) and (not isinstance(claims.get("nativeId"), str) or not re.fullmatch(r"[1-9][0-9]*", claims["nativeId"])):
