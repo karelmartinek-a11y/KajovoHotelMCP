@@ -261,3 +261,22 @@ html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
 /* Keep the serving row at its normal height during verification. */
 .breakfast-orders .actions{position:relative}
 .breakfast-orders .actions > .notice[role=status]{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:2px;background:white;color:#101010;font-size:12px;line-height:1.1;z-index:1}
+/* CML release */
+@media screen {
+  html::after {
+    content: "KájovoHotel v.2026.12.26.01.46.beta";
+    position: fixed;
+    right: max(5px, env(safe-area-inset-right, 0px));
+    bottom: max(4px, env(safe-area-inset-bottom, 0px));
+    z-index: 2147483647;
+    pointer-events: none;
+    user-select: none;
+    font: 500 10px/1.35 system-ui, sans-serif;
+    color: #fff;
+    background: rgb(15 23 42 / 85%);
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+}
+/* end CML release */
