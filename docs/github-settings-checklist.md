@@ -1,9 +1,7 @@
-# GitHub Settings Checklist
+# Historický přehled GitHub Actions z 12. 3. 2026
 
-Date: 2026-03-12
-Purpose: authoritative checklist for repository-level GitHub `Secrets` and `Variables` used by CI, release, and production deploy.
-
-Aktualni produkcni deploy target po DNS cutoveru je server `89.221.222.92` pro `https://hotel.hcasc.cz`.
+Tento přehled popisuje vyřazené nasazení. Nepoužívej jej k nastavení přístupů ani k vydání.
+Pro aktuální postup z Macu přímo na CML3 platí [pokyny k vydání](DEPLOY_AUTOMATION.md).
 
 ## Admin credentials policy
 
@@ -19,7 +17,7 @@ Aktualni produkcni deploy target po DNS cutoveru je server `89.221.222.92` pro `
 ### Repository Variables
 
 - `HOTEL_DEPLOY_HOST`
-  - Production host for password-based SSH deploy. Aktualne musi smerovat na `89.221.222.92` nebo na alias, ktery se jednoznacne resolvuje na `89.221.222.92`.
+  - Production host for password-based SSH deploy. Historical setting only.
 - `HOTEL_DEPLOY_PORT`
   - SSH port.
 - `HOTEL_DEPLOY_USER`

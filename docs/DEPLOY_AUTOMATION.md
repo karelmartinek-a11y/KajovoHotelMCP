@@ -5,7 +5,13 @@ artefaktu probíhají na developerském PC. GitHub workflow testů a navázanéh
 automatického produkčního nasazení jsou vypnuté. Popis níže slouží jako
 reference validačních příkazů a provozních ochran.
 
-GitHub workflow nasazuje pouze úspěšný push CI pro stále aktuální `main` SHA.
+Z developerského Macu publikuj otestovaný commit na GitHub `main`.
+Archiv vytvoř ze stejného commitu příkazem `git archive --format=tar.gz --output "$RELEASE_ARCHIVE" "$DEPLOY_SHA"`.
+Před prvním vzdáleným krokem ověří `scripts/github_deploy_via_ssh.py deploy`
+původ repozitáře, HEAD, obsah archivu a aktuální SHA na GitHubu.
+Archiv přenáší Mac přímo přes SSH. Server pracuje jen s přeneseným archivem.
+GitHub Actions se k nasazování nepoužívají.
+
 API/admin větev `infra/ops/deploy-production.sh` před buildem uloží neměnné
 `sha256:` ID právě běžícího API image a použije stejný image pro oba snapshoty.
 Změna tagu během buildu proto nemění měřicí prostředí. Dočasný kontejner

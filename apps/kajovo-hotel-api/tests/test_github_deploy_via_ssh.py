@@ -1,6 +1,9 @@
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
+
+import pytest
 
 
 def _load_deploy_module():
@@ -227,3 +230,48 @@ def test_snapshot_container_failure_reports_only_fixed_metadata():
                 module.filesystem_snapshot('sha256:'+'a'*64, '', [])
         assert str(error.value) == f'protected_snapshot_{reason}:exit=125'
         assert 'private' not in str(error.value)
+
+
+def test_deploy_requires_published_archive_before_remote_cleanup(tmp_path, monkeypatch):
+    module = _load_deploy_module()
+    sha = "a" * 40
+    archive = tmp_path / "release.tar.gz"
+    archive.write_bytes(b"tested")
+    monkeypatch.setenv("DEPLOY_SHA", sha)
+    monkeypatch.setenv("RELEASE_ARCHIVE", str(archive))
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(module, "cmd_prepare_upload", lambda: pytest.fail("unexpected SSH"))
+    replies = {
+        "remote": "git@github.com:karelmartinek-a11y/KajovoHotelMCP.git",
+        "rev-parse": sha,
+        "ls-remote": sha + "\trefs/heads/main",
+    }
+    monkeypatch.setattr(subprocess, "check_output", lambda cmd, **kw: replies[cmd[1]])
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: kw["stdout"].write(b"tested"))
+    module.verify_published_archive(archive)
+    for command in replies:
+        with monkeypatch.context() as context:
+            context.setitem(replies, command, "wrong")
+            with pytest.raises(SystemExit):
+                module.cmd_deploy()
+    archive.write_bytes(b"unpublished")
+    with pytest.raises(SystemExit, match="archive differs"):
+        module.cmd_deploy()
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SystemExit, match="Direct deployment"):
+        module.cmd_deploy()
+
+
+@pytest.mark.parametrize("override", [
+    {"SKIP_GIT_SYNC": "false"}, {"DEPLOY_SOURCE_SHA": "abc"},
+    {"EXPECTED_BRANCH": "other"}, {"EXPECTED_TAG": "tag"}, {"GITHUB_ACTIONS": "true"},
+])
+def test_server_rejects_non_artifact_deploy_before_docker(override):
+    script = Path(__file__).resolve().parents[3] / "infra/ops/deploy-production.sh"
+    result = subprocess.run(
+        ["bash", str(script)], env={"PATH": "/bin:/usr/bin", "DEPLOY_SOURCE_SHA": "a" * 40, **override},
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert "artefakt" in result.stderr
+    assert "git " not in script.read_text()

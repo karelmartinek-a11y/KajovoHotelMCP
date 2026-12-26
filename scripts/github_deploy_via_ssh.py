@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -279,10 +281,35 @@ def cmd_check_helper() -> None:
     )
 
 
+def verify_published_archive(archive: Path) -> None:
+    sha = env("DEPLOY_SHA")
+    if env("GITHUB_ACTIONS") == "true" or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise SystemExit("Direct deployment requires the full published main SHA")
+    root = Path(__file__).resolve().parents[1]
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    origin = git("remote", "get-url", "origin").removesuffix(".git")
+    repo = "karelmartinek-a11y/KajovoHotelMCP"
+    if origin not in {f"git@github.com:{repo}", f"https://github.com/{repo}", f"ssh://git@github.com/{repo}"}:
+        raise SystemExit("Unexpected Hotel origin")
+    if git("rev-parse", "HEAD") != sha:
+        raise SystemExit("DEPLOY_SHA differs from local HEAD")
+    with tempfile.TemporaryFile() as expected, archive.open("rb") as actual:
+        subprocess.run(["git", "archive", "--format=tar.gz", sha], cwd=root, stdout=expected, check=True)
+        expected.seek(0)
+        if hashlib.file_digest(expected, "sha256").digest() != hashlib.file_digest(actual, "sha256").digest():
+            raise SystemExit("Release archive differs from the tested commit")
+    if git("ls-remote", "--exit-code", "origin", "refs/heads/main").split() != [sha, "refs/heads/main"]:
+        raise SystemExit("DEPLOY_SHA differs from GitHub main")
+
+
 def cmd_deploy() -> None:
     archive = env("RELEASE_ARCHIVE")
     if not archive:
         raise SystemExit("Missing RELEASE_ARCHIVE")
+    verify_published_archive(Path(archive))
     cmd_prepare_upload()
     upload(Path(archive), f"~/{archive}")
     with tempfile.TemporaryDirectory() as tmpdir:
