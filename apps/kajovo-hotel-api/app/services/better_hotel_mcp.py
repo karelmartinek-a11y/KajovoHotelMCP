@@ -105,6 +105,11 @@ async def _call(name: str, arguments: dict, token: str):
     return response
 
 
+async def _retry_page(args: dict, token: str, remaining: float):
+    async with asyncio.timeout(min(45, remaining)):
+        return await _call(READ, args, token)
+
+
 def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]:
     query = query or {}
     args = {}
@@ -134,11 +139,16 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
         try:
             return asyncio.run(_call(name, args, _token()))
         except (ReadInterrupted, httpx.TransportError, TimeoutError):
-            if name != READ or time.monotonic() - started > 6:
+            if name != READ or time.monotonic() - started > 50:
                 raise
             # A fresh page read is safe. Writes and rate-limited responses never enter here.
             time.sleep(0.25)
-            return asyncio.run(_call(name, args, _token()))
+            token = _token()
+            # Count grant resolution and OAuth renewal against the page budget.
+            remaining = 100 - (time.monotonic() - started)
+            if remaining <= 0:
+                raise
+            return asyncio.run(_retry_page(args, token, remaining))
     except BridgeError:
         raise
     except Exception:

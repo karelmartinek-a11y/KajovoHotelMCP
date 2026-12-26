@@ -1,5 +1,6 @@
 from datetime import date
 from threading import Barrier
+from types import SimpleNamespace
 
 import pytest
 
@@ -58,7 +59,10 @@ def test_room_write_never_retried_on_disconnect(monkeypatch):
     assert calls[0][1]["request_id"] and calls[0][1]["room_id"] == "42"
 
 
-def test_read_interruption_retries_only_the_page(monkeypatch):
+@pytest.mark.parametrize("duration", [4.898, 29.54, 42.387])
+def test_read_interruption_retries_only_the_page(monkeypatch, duration):
+    clock = iter([0, duration, duration + 0.25])
+    monkeypatch.setattr(bridge, "time", SimpleNamespace(monotonic=clock.__next__, sleep=lambda _: None))
     calls = []
 
     async def call(name, arguments, token):
@@ -85,3 +89,20 @@ def test_provider_rejection_does_not_retry(monkeypatch):
     with pytest.raises(bridge.BridgeError):
         bridge.request("/room-status")
     assert calls == [bridge.READ]
+
+
+@pytest.mark.parametrize(("times", "attempts"), [([0, 51], 1), ([0, 42, 101], 1), ([0, 42, 43], 2)])
+def test_page_retry_exhausted(monkeypatch, times, attempts):
+    calls = []
+    clock = iter(times)
+    monkeypatch.setattr(bridge, "time", SimpleNamespace(monotonic=clock.__next__, sleep=lambda _: None))
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+
+    async def call(name, arguments, token):
+        calls.append(name)
+        raise bridge.ReadInterrupted()
+
+    monkeypatch.setattr(bridge, "_call", call)
+    with pytest.raises(bridge.ReadInterrupted):
+        bridge.request("/room-status")
+    assert calls == [bridge.READ] * attempts
