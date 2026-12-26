@@ -149,15 +149,20 @@ def notification_summary(db: Session, item: LostFoundItem) -> LostFoundItem:
 
 
 def _token() -> str:
-    path = get_settings().lost_found_whatsapp_token_file
-    if not path:
-        raise ValueError("WHATSAPP_CONFIGURATION_REQUIRED")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd) as handle:
-        info = os.fstat(handle.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 512:
+    from app.security import hotel_library
+
+    if hotel_library.production():
+        token = hotel_library.resolve("finds")[1]["token"]
+    else:
+        path = get_settings().lost_found_whatsapp_token_file
+        if not path:
             raise ValueError("WHATSAPP_CONFIGURATION_REQUIRED")
-        token = handle.read().strip()
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd) as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 512:
+                raise ValueError("WHATSAPP_CONFIGURATION_REQUIRED")
+            token = handle.read().strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", token):
         raise ValueError("WHATSAPP_CONFIGURATION_REQUIRED")
     return token

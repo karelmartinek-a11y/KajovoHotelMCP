@@ -26,10 +26,15 @@ class NotificationUnavailable(Exception):
 
 def load_config():
     try:
-        path = Path(get_settings().breakfast_whatsapp_config_path)
-        if path.stat().st_size > 8192:
-            raise ValueError()
-        config = json.loads(path.read_text())
+        from app.security import hotel_library
+
+        if hotel_library.production():
+            config = hotel_library.resolve("breakfast")[1]
+        else:
+            path = Path(get_settings().breakfast_whatsapp_config_path)
+            if path.stat().st_size > 8192:
+                raise ValueError()
+            config = json.loads(path.read_text())
         url = urlsplit(config["endpoint"])
         expires = datetime.fromisoformat(config["expires_at"])
         if (config["profile"] != "kajovo-breakfast-whatsapp/1"

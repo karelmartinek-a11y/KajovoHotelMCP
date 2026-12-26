@@ -38,11 +38,13 @@ async def _token(http):
     return _cached[0]
 
 
-async def decision(actor: str, subject: str | None = None) -> dict:
+async def decision(actor: str, subject: str | None = None, *, binding=None) -> dict:
     global _cached
     try:
         async with asyncio.timeout(5), httpx.AsyncClient(timeout=3, follow_redirects=False, trust_env=False) as http:
             http.headers["Authorization"] = "Bearer " + await _token(http)
+            if binding:
+                http.headers["X-CML-Reception-Proof"] = binding[0]
             async with (
                 streamable_http_client(RESOURCE, http_client=http) as (read, write, _),
                 ClientSession(read, write) as client,
@@ -53,6 +55,8 @@ async def decision(actor: str, subject: str | None = None) -> dict:
                 args = {"actor": actor}
                 if subject is not None:
                     args["subject"] = subject
+                if binding:
+                    args.update(operation_id=str(binding[1]), kind=binding[2], write=binding[3])
                 result = await client.call_tool("hotel_authorize", args)
                 if result.isError or not isinstance(result.structuredContent, dict):
                     raise ValueError()
@@ -72,6 +76,14 @@ async def authorize(actor, scopes, epoch=None, *, subject=None, legacy=False):
             or not isinstance(data.get("scopes"), list) or not set(scopes) <= set(data["scopes"])):
         return None
     return data["epoch"]
+
+
+async def receipt_access(subject, proof, operation_id, kind, write):
+    if not proof or not re.fullmatch(r"[a-zA-Z0-9_.-]{40,2048}", proof):
+        return False
+    data = await decision("kajovorecepce", subject, binding=(proof, operation_id, kind, write))
+    return (data.get("allowed") is True and data.get("subject") == subject
+            and data.get("scopes") == ["reception:record"])
 
 
 async def recipients():

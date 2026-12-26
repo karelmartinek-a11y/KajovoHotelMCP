@@ -441,3 +441,5 @@ Staré přihlašovací kontrakty patří pouze izolovaným testům. Při vydán�
 [řízení přístupu a předání práce](docs/HOTEL_CML_PRAVA.md). Nepoužívej
 force-recreate pro předání živého API. Ověř v CML klienta kajovohotel-access
 a zachovej samostatnou identitu Flow i původní žurnál.
+
+U osobních operací Recepce vyžaduj doklad z CML pro konkrétní pokus a odlišuj účtenky Flow. Přístupy integrací ověřuj přes účelový klient dle docs/HOTEL_CML_PRAVA.md. Neopakuj neověřený zápis.

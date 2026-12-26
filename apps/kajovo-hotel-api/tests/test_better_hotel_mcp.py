@@ -56,3 +56,32 @@ def test_room_write_never_retried_on_disconnect(monkeypatch):
         bridge.request("/room-current-status/42", method="PATCH", body={"room_status_id": "4"})
     assert len(calls) == 1 and calls[0][0] == bridge.WRITE
     assert calls[0][1]["request_id"] and calls[0][1]["room_id"] == "42"
+
+
+def test_read_interruption_retries_only_the_page(monkeypatch):
+    calls = []
+
+    async def call(name, arguments, token):
+        calls.append((name, arguments))
+        if len(calls) == 1:
+            raise bridge.ReadInterrupted()
+        return {"data": [], "meta": {}}
+
+    monkeypatch.setattr(bridge, "_call", call)
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+    bridge.request("/room-status", query={"cursor": "page2"})
+    assert calls == [(bridge.READ, {"dataset": "statuses", "cursor": "page2"})] * 2
+
+
+def test_provider_rejection_does_not_retry(monkeypatch):
+    calls = []
+
+    async def call(name, arguments, token):
+        calls.append(name)
+        raise bridge.BridgeError()
+
+    monkeypatch.setattr(bridge, "_call", call)
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+    with pytest.raises(bridge.BridgeError):
+        bridge.request("/room-status")
+    assert calls == [bridge.READ]

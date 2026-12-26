@@ -25,12 +25,17 @@ def delivery_date(now: datetime) -> date:
 
 
 def mail_config() -> dict:
-    fd = os.open(CONFIG, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd) as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 4096:
-            raise ValueError("Invalid egg order configuration")
-        config = json.load(stream)
+    from app.security import hotel_library
+
+    if hotel_library.production():
+        config = hotel_library.resolve("eggs")[1]
+    else:
+        fd = os.open(CONFIG, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd) as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 4096:
+                raise ValueError("Invalid egg order configuration")
+            config = json.load(stream)
     if (not re.fullmatch(r"https://kajovomail-mcp\.hcasc\.cz/mcp/access/[a-f0-9-]{36}", config["endpoint"])
             or not re.fullmatch(r"[A-Za-z0-9_-]{43}", config["token"])
             or not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+", config["recipient"])):

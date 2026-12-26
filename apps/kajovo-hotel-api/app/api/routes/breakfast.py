@@ -179,7 +179,8 @@ async def _breakfast_lighting(request: Request, change: BreakfastLightingChange 
         raise HTTPException(403, detail="Ovládání světel patří do webového modulu Snídaně.")
     require_permission("breakfast", "write")(request)
     try:
-        config = lighting.load_config()
+        from starlette.concurrency import run_in_threadpool
+        config = await run_in_threadpool(lighting.load_config)
     except FileNotFoundError:
         raise HTTPException(404, detail="Ovládání světel není zapojené.") from None
     except (OSError, ValueError, TypeError):

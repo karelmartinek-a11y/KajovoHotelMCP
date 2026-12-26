@@ -201,6 +201,7 @@ class Principal(ops.Actor):
     breakfast_manager: bool = False
 
 
+reception_proof = ContextVar("reception_proof", default=None)
 principal: ContextVar[Principal | None] = ContextVar("hotel_mcp_principal", default=None)
 
 
@@ -485,11 +486,14 @@ class HotelMCP:
                     oauth_digest=access_digest(authenticated),
                     breakfast_manager=True,
                 )
+        proofs = headers.getlist("x-cml-reception-proof") if actor.key == reception_grant.CLIENT else []
+        evidence = reception_proof.set(proofs[0] if len(proofs) == 1 else None)
         bound = principal.set(actor)
         try:
             await self.transport(scope, receive, send)
         finally:
             principal.reset(bound)
+            reception_proof.reset(evidence)
 
     def _read(
         self,
@@ -571,21 +575,17 @@ class HotelMCP:
             )
 
     def _register(self) -> None:
-        async def acting(subject: str) -> str:
-            from uuid import UUID
-
+        async def acting(subject, operation_id, kind, write):
             actor = principal.get()
-            valid = subject == OWNER or (subject.startswith("user:") and str(UUID(subject[5:])) == subject[5:])
             if (not actor or actor.key != reception_grant.CLIENT or reception_grant.EDIT not in actor.permissions
-                    or not valid or not await hotel_authority.authorize(
-                        reception_grant.CLIENT, [reception_grant.EDIT], subject=subject)):
+                    or not await hotel_authority.receipt_access(
+                        subject, reception_proof.get(), operation_id, kind, write)):
                 raise ToolError("reception_actor_invalid")
-            return subject
 
         @self.server.tool(annotations=CREATE)
         async def reception_contact(subject: str, item_id: int, contact: recepce.Contact) -> dict[str, Any]:
             """Zaznamenej pokus recepčního o kontakt. Nález nevracej a nikoho nekontaktuj."""
-            await acting(subject)
+            await acting(subject, contact.operation_id, "contact", True)
             return await run_in_threadpool(
                 self._read, reception_grant.EDIT,
                 lambda db: recepce.save_contact(item_id, contact, subject, db),
@@ -594,7 +594,7 @@ class HotelMCP:
         @self.server.tool(annotations=CHANGE)
         async def reception_diet(subject: str, order_id: int, selection: recepce.Selection) -> dict[str, Any]:
             """Změň dietu jednoho hosta od zítřka do konce stejného pobytu."""
-            await acting(subject)
+            await acting(subject, selection.operation_id, "diet", True)
             return await run_in_threadpool(
                 self._read, reception_grant.EDIT,
                 lambda db: recepce.set_diet(
@@ -605,7 +605,7 @@ class HotelMCP:
         @self.server.tool(annotations=READ)
         async def reception_receipt(subject: str, operation_id: UUID4, kind: Literal["contact", "diet"]) -> dict[str, Any]:
             """Ověř uložení konkrétního výsledku recepčního bez opakování zápisu."""
-            await acting(subject)
+            await acting(subject, operation_id, kind, False)
             def load(db: Session) -> dict[str, Any]:
                 from sqlalchemy import select
 

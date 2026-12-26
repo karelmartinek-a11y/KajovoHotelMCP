@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+
+from app.security import hotel_library
 import threading
 import time
 import uuid
@@ -26,8 +29,14 @@ class BridgeError(RuntimeError):
     pass
 
 
-def _connection():
-    config = json.loads(CREDENTIALS.read_bytes())
+class ReadInterrupted(BridgeError):
+    pass
+
+
+def _connection(config=None):
+    if config is None:
+        config = (hotel_library.resolve("betterhotel")[1] if hotel_library.production()
+                  else json.loads(CREDENTIALS.read_bytes()))
     if (config["endpoint"] != ENDPOINT or config["resource"] != ENDPOINT
             or config["token_endpoint"] != ORIGIN + "/oauth/token"
             or config["principal"] != "kajovo-hotel-operations"
@@ -46,11 +55,14 @@ def configured() -> bool:
 
 def _token():
     global _cached
+    if hotel_library.production():
+        generation, resolved = hotel_library.resolve("betterhotel")
+    else:
+        generation, resolved = CREDENTIALS.stat().st_mtime_ns, None
     with _lock:
-        generation = CREDENTIALS.stat().st_mtime_ns
         if _cached[1] > time.monotonic() and generation == _cached[2]:
             return _cached[0]
-        config = _connection()
+        config = _connection(resolved)
         response = httpx.post(
             ORIGIN + "/oauth/token", auth=(config["client_id"], config["client_secret"]),
             data={"grant_type": "client_credentials", "scope": config["scope"], "resource": ENDPOINT},
@@ -70,6 +82,19 @@ async def _call(name: str, arguments: dict, token: str):
                 await session.initialize()
                 result = await session.call_tool(name, arguments)
     if result.isError or not isinstance(result.structuredContent, dict):
+        data = result.structuredContent if isinstance(result.structuredContent, dict) else {}
+        error = data.get("error") or {}
+        code = error.get("code") if isinstance(error, dict) else None
+        if code not in {"internal_operation_error", "provider_http_error", "CREDENTIAL_INVALID",
+                        "access_denied", "audit_unavailable"}:
+            code = "other"
+        trace = str(error.get("trace_id", "")) if isinstance(error, dict) else ""
+        if len(trace) > 48 or not trace.replace("-", "").isalnum():
+            trace = "unknown"
+        logging.getLogger(__name__).warning("BetterHotel tool=%s code=%s trace=%s", name, code, trace)
+        if (name == READ and code == "internal_operation_error" and data.get("status") == "failed"
+                and error.get("effect_state") == "not_observed"):
+            raise ReadInterrupted("Čtení Better Hotelu bylo přerušeno.")
         raise BridgeError("KájovoBetterHotelMCP operaci nepotvrdil.")
     response = result.structuredContent
     if response.get("verification", {}).get("tool") != name:
@@ -105,7 +130,15 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
     else:
         raise BridgeError("Nepodporovaná operace Hotelu.")
     try:
-        return asyncio.run(_call(name, args, _token()))
+        started = time.monotonic()
+        try:
+            return asyncio.run(_call(name, args, _token()))
+        except (ReadInterrupted, httpx.TransportError, TimeoutError):
+            if name != READ or time.monotonic() - started > 6:
+                raise
+            # A fresh page read is safe. Writes and rate-limited responses never enter here.
+            time.sleep(0.25)
+            return asyncio.run(_call(name, args, _token()))
     except BridgeError:
         raise
     except Exception:

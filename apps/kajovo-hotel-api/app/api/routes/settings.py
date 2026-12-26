@@ -19,6 +19,7 @@ from app.api.schemas import (
     SmtpTestEmailResponse,
 )
 from app.config import get_settings
+from app.security import hotel_library
 from app.db.models import BreakfastImportRunLog, PortalSmtpSettings
 from app.db.session import get_db
 from app.security.rbac import module_access_dependency, require_actor_type
@@ -32,6 +33,8 @@ from app.services.mail import (
     SmtpSettingsPayload,
     StoredSmtpConfig,
     build_email_service,
+    encrypt_secret,
+    decrypt_secret,
     to_read_model,
     to_stored_config,
     validate_smtp_security_mode,
@@ -99,6 +102,20 @@ def _smtp_table_columns(db: Session) -> set[str]:
 
 
 def _safe_load_smtp_row(db: Session) -> dict[str, object] | None:
+    if not hotel_library.production():
+        return _stored_smtp_fields(db)
+    try:
+        version, config = hotel_library.resolve("smtp")
+        row = _stored_smtp_fields(db, history_only=True) or {}
+        row.update({name: config[name] for name in ("from_email", "host", "port", "username", "use_tls", "use_ssl")})
+        row["password_encrypted"] = encrypt_secret(config["password"], get_settings().smtp_encryption_key)
+        row["library_version"] = version
+        return row
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(503, "Nastavení SMTP v KájovoCML není dostupné.") from None
+
+
+def _stored_smtp_fields(db: Session, *, history_only=False) -> dict[str, object] | None:
     columns = _smtp_table_columns(db)
 
     if not columns:
@@ -120,7 +137,8 @@ def _safe_load_smtp_row(db: Session) -> dict[str, object] | None:
         "last_test_recipient",
         "last_test_error",
     ]
-    selected_columns = [column for column in wanted_columns if column in columns]
+    selected_columns = [column for column in wanted_columns if column in columns
+                        and (not history_only or column.startswith("last_test"))]
     if not selected_columns:
         return None
 
@@ -317,7 +335,26 @@ def put_smtp_settings(
             password_encrypted=password_encrypted,
         )
 
-    _upsert_smtp_row(db, stored)
+    if hotel_library.production():
+        new = dict(stored.__dict__)
+        new["password"] = decrypt_secret(new.pop("password_encrypted"), settings.smtp_encryption_key)
+        if not password and any(new[k] != row[k] for k in ("host", "port", "username", "use_tls", "use_ssl")):
+            raise HTTPException(422, "Pro jiný cíl připojení zadej jeho vlastní přístup SMTP.")
+        try:
+            expected = row["library_version"]
+            if not password and all(new[k] == row[k] for k in new if k != "password"):
+                return SmtpSettingsRead(**to_read_model(stored, settings.smtp_encryption_key).__dict__)
+            try:
+                hotel_library.resolve("smtp", (expected, new))
+            except hotel_library.LibraryUnavailable:
+                pass  # Lost response or conflict. Only read back, never retry a write.
+            version, actual = hotel_library.resolve("smtp")
+            if version != expected + 1 or actual != new:
+                raise HTTPException(409, "Uložení SMTP nepotvrzeno. Obnov nastavení v CML.")
+        except hotel_library.LibraryUnavailable:
+            raise HTTPException(503, "Uložení SMTP nepotvrzeno. Ověř nastavení v CML.") from None
+    else:
+        _upsert_smtp_row(db, stored)
 
     try:
         read_model = to_read_model(stored, settings.smtp_encryption_key)

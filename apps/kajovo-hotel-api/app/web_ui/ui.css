@@ -264,7 +264,7 @@ html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
 /* CML release */
 @media screen {
   html::after {
-    content: "KájovoHotel v.2026.12.26.10.25.beta";
+    content: "KájovoHotel v.2026.12.26.11.29.beta";
     position: fixed;
     right: max(5px, env(safe-area-inset-right, 0px));
     bottom: max(4px, env(safe-area-inset-bottom, 0px));

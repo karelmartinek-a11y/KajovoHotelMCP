@@ -15,12 +15,17 @@ TOOL = "hotel_breakfast_lighting"
 
 
 def load_config() -> dict[str, str]:
-    fd = os.open(CONFIG, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd) as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 4096:
-            raise ValueError("Invalid breakfast lighting configuration")
-        config = json.load(stream)
+    from app.security import hotel_library
+
+    if hotel_library.production():
+        config = hotel_library.resolve("lighting")[1]
+    else:
+        fd = os.open(CONFIG, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd) as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 4096:
+                raise ValueError("Invalid breakfast lighting configuration")
+            config = json.load(stream)
     if (not isinstance(config, dict)
             or not re.fullmatch(r"https://kajovosmart-mcp\.hcasc\.cz/mcp/access/[a-f0-9-]{36}", config.get("endpoint", ""))
             or not re.fullmatch(r"[A-Za-z0-9_-]{43}", config.get("token", ""))):

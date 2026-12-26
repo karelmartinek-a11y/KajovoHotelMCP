@@ -26,3 +26,15 @@ Původní účtenky mají společný klíč vlastníka a dřívějšího Flow. N
 Nejdříve ověř vydání CML a jeho klienta. Při prvním přechodu zafixuj aktuální epochy pro stará pověření v HOTEL_LEGACY_OWNER_EPOCH, HOTEL_LEGACY_KAJOVOFLOW_EPOCH a HOTEL_LEGACY_KAJOVORECEPCE_EPOCH. Tyto hodnoty při dalším nasazení neobnovuj. Nová pověření mají vlastní epochu. Soubor /run/hotel-authority připoj pouze pro čtení. Žádné údaje pro místního správce API nepotřebuje.
 
 Spusť novou kopii proti již připravenému schématu. HOTEL_WORKER_GATE označuje cestu k souboru v adresáři určeném jen tomuto vydání. Dokud soubor nevznikne, proces obsluhuje HTTP bez inicializace databází a plánovačů. Ověř připravenost, pod zámkem přepni Nginx po kontrole konfigurace a nech doběhnout předchozí požadavky. Aktivuj plánovače až po zastavení původního procesu. Při návratu zachovej jediného zpracovatele a aktuální data. Před vyřazením vydání zkontroluj všechny zdroje svazků, připojené soubory a runtime_guard.
+
+## Pověření při předání z Recepce
+
+CML vystaví doklad na 30 sekund pro subjekt, účel, druh a UUID operace. Doklad pouze na čtení neopravňuje k zápisu. Hotel jej předá zpět CML při každém pokusu i při čtení účtenky. Samotné jméno neopravňuje. Flow má oddělené účtenky pod service:kajovoflow. Před nasazením Hotelu ověř CML s reception_proof a kompatibilní server Recepce. Zachovej původní procesy do předání provozu a použij společné přepnutí proxy.
+
+## Přístupy
+
+Účelový klient kajovohotel-runtime má samostatnou identitu připojenou jen pro čtení. Přesné sloty, účely a cíle obsahuje app/security/hotel_library.py. KájovoCML Secrets Library rozhoduje při použití o přístupu k BetterHotelu, světlům, vajíčkům, oběma druhům oznámení a SMTP. Jen SMTP umožňuje verzovanou změnu, po zápisu se porovnává uložená konfigurace. Starý záznam SMTP slouží pro historii výsledku zkoušky. Lokální soubory integrací se v produkčním režimu nepoužívají.
+
+## Přerušené čtení
+
+U přerušeného čtení lze jednou načíst tutéž stránku se stejným kurzorem. Stav poskytovatele, limity, odmítnutí autorizace a neověřený zápis nejsou důvodem k opakování. Pro korelaci slouží identifikátor auditu BetterHotelu a kód bez těla odpovědi.

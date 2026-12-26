@@ -1,3 +1,4 @@
+import secrets
 from functools import lru_cache
 from typing import Literal
 
@@ -37,7 +38,7 @@ class Settings(BaseSettings):
     voice_master_key: str = Field(default="", repr=False)
     smtp_enabled: bool = False
     smtp_from_email: str = "noreply@kajovohotel.local"
-    smtp_encryption_key: str = "dev-only-smtp-key-change-in-production"
+    smtp_encryption_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     smtp_capture_path: str = ""
     lost_found_whatsapp_enabled: bool = False
     lost_found_whatsapp_recipient: str = ""

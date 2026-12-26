@@ -1304,6 +1304,14 @@ def test_reception_scoped_writes_and_receipt(hotel_mcp_app, monkeypatch, tmp_pat
             httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN) as http,
         ):
             subject = "user:" + str(uuid.uuid4())
+            async def decision(actor, subject_arg=None, *, binding=None):
+                if not binding:
+                    return {"allowed": True, "epoch": 1, "scopes": [grant.EDIT]}
+                assert binding[0] == "synthetic" * 8
+                return {"allowed": True, "subject": subject, "scopes": [grant.EDIT]}
+
+            monkeypatch.setattr("app.security.hotel_authority.decision", decision)
+            http.headers["X-CML-Reception-Proof"] = "synthetic" * 8
             fields = dict(resource=RESOURCE, grant_type="client_credentials", scope=grant.EDIT)
             result = await http.post(ISSUER + "/token", data=fields, auth=(grant.CLIENT, secret))
             assert result.status_code == 200
@@ -1330,7 +1338,7 @@ def test_reception_scoped_writes_and_receipt(hotel_mcp_app, monkeypatch, tmp_pat
                     assert readback.structuredContent["confirmed"]
                     assert readback.structuredContent["operation_id"] == oid
                     query["subject"] = "user:" + str(uuid.uuid4())
-                    assert (await sdk.call_tool("reception_receipt", query)).structuredContent == {"confirmed": False}
+                    assert (await sdk.call_tool("reception_receipt", query)).isError
                     if kind == "contact":
                         data["contact"]["outcome"] = "changed"
                     else:
