@@ -24,23 +24,11 @@ def run(cmd: list[str], *, env_override: dict[str, str] | None = None) -> None:
 
 
 def ssh_base() -> tuple[list[str], dict[str, str] | None]:
-    host = env("HOTEL_DEPLOY_HOST")
-    user = env("HOTEL_DEPLOY_USER")
-    port = env("HOTEL_DEPLOY_PORT")
-    identity = env("SSH_IDENTITY_FILE")
-    keepalive = ["-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=20"]
-    if identity:
-        return (
-            ["ssh", *keepalive, "-p", port, "-i", identity, f"{user}@{host}"],
-            None,
-        )
-    password = env("HOTEL_DEPLOY_PASS")
-    if not password:
-        raise SystemExit("Missing HOTEL_DEPLOY_PASS/SSH_IDENTITY_FILE for SSH deploy")
-    return (
-        ["sshpass", "-e", "ssh", *keepalive, "-p", port, f"{user}@{host}"],
-        {"SSHPASS": password},
-    )
+    if env("GITHUB_ACTIONS") == "true":
+        raise SystemExit("Deploy only from the developer Mac")
+    return (["/usr/bin/ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+             "-o", "ControlPath=none", "-o", "ForwardAgent=no", "-o", "IdentityAgent=none",
+             "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=20", "CML3-dev"], None)
 
 
 def remote_script_text() -> str:
@@ -53,36 +41,21 @@ release_root="/opt/kajovo-hotel-monorepo"
 deploy_root="${upload_home}/kajovo-deploy-releases/${DEPLOY_SHA}"
 preserve_dir="$(mktemp -d)"
 vars_json="${upload_home}/kajovo-deploy-vars.json"
-release_owner="$(id -un)"
-release_group="$(id -gn)"
-can_sudo=0
-if sudo -n true >/dev/null 2>&1; then
-  can_sudo=1
-fi
-
-run_release_root_cmd() {
-  if [ "$can_sudo" -eq 1 ]; then
-    sudo -n "$@"
-  else
-    "$@"
-  fi
-}
-
+test "$(id -u)" = 0 && test "$SUDO_USER" = cml3-dev || exit 1
+test "$(hostname -s)" = cml3 || exit 1
+trap 'rm -rf -- "$preserve_dir"' EXIT
 if [ ! -f "$release_archive" ]; then
   echo "Missing uploaded archive: $release_archive" >&2
   exit 1
 fi
-if run_release_root_cmd test -f "$release_root/infra/.env"; then
+if test -f "$release_root/infra/.env"; then
   mkdir -p "$preserve_dir/infra"
-  run_release_root_cmd cat "$release_root/infra/.env" > "$preserve_dir/infra/.env"
+  cat "$release_root/infra/.env" > "$preserve_dir/infra/.env"
 fi
-rm -rf "$deploy_root"
-mkdir -p "$deploy_root"
+mkdir -p "$upload_home/kajovo-deploy-releases"
+mkdir "$deploy_root"
 tar -xzf "$release_archive" -C "$deploy_root"
 mkdir -p "$deploy_root/infra"
-if [ "$can_sudo" -eq 1 ]; then
-  sudo -n chown -R "$release_owner:$release_group" "$deploy_root"
-fi
 if [ -f "$preserve_dir/infra/.env" ]; then
   mv "$preserve_dir/infra/.env" "$deploy_root/infra/.env"
 elif [ ! -f "$deploy_root/infra/.env" ]; then
@@ -158,34 +131,20 @@ def write_remote_vars(path: Path) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
-def upload(local_path: Path, remote_path: str) -> None:
-    ssh_cmd, ssh_env = ssh_base()
-    if remote_path.startswith("~/"):
-        relative_target = remote_path[2:]
-        relative_parent = str(Path(relative_target).parent)
-        remote_target_expr = f"\"$HOME\"/{shlex.quote(relative_target)}"
-        remote_parent_expr = "\"$HOME\"" if relative_parent in {"", "."} else f"\"$HOME\"/{shlex.quote(relative_parent)}"
-    else:
-        remote_target_expr = shlex.quote(remote_path)
-        remote_parent_expr = shlex.quote(str(Path(remote_path).parent))
-    payload = local_path.read_bytes()
-    merged = os.environ.copy()
-    if ssh_env:
-        merged.update(ssh_env)
-    subprocess.run(
-        [
-            *ssh_cmd,
-            f"set -euo pipefail; umask 077; mkdir -p {remote_parent_expr}; cat > {remote_target_expr}",
-        ],
-        check=True,
-        env=merged,
-        input=payload,
+def run_remote(command: str, *, payload: bytes | None = None) -> None:
+    if env("GITHUB_ACTIONS") == "true":
+        raise SystemExit("Direct SSH from developer Mac required")
+    # Keep privileged files outside the SSH user's writable staging area.
+    preamble = (
+        'set -euo pipefail; umask 077; test "$(hostname -s)" = cml3; '
+        'test "$SUDO_USER" = cml3-dev; test "$(id -u)" = 0; '
+        'export HOME=/var/lib/kajovo-hotel-deploy; '
     )
-
-
-def run_remote(command: str) -> None:
-    ssh_cmd, ssh_env = ssh_base()
-    run([*ssh_cmd, command], env_override=ssh_env)
+    subprocess.run(
+        [str(Path.home() / ".local/bin/cml3-sudo"), "/usr/bin/flock", "-w", "30",
+         "/run/lock/kajovo-hotel-monorepo-deploy.lock", "/bin/bash", "-c", preamble + command],
+        input=payload, stdin=subprocess.DEVNULL if payload is None else None, check=True,
+    )
 
 
 def certificate_verification_script() -> str:
@@ -269,15 +228,18 @@ df -h "$upload_home"
 
 
 def cmd_prepare_upload() -> None:
-    run_remote(pre_upload_cleanup_script())
+    run_remote('install -d -m 700 "$HOME"; ' + pre_upload_cleanup_script())
 
 
 def cmd_check_helper() -> None:
+    ssh_cmd, _ = ssh_base()
+    run([*ssh_cmd, 'test "$(id -un)" = cml3-dev && test "$(hostname -s)" = cml3'])
     run_remote(
-        "set -euo pipefail; "
-        "sudo -n /usr/local/bin/kajovo-sync-hotel-nginx --help >/dev/null; "
+        "test -x /usr/local/bin/kajovo-sync-hotel-nginx; "
         "test -w /opt/kajovo-hotel-monorepo; "
-        "echo 'Remote nginx sync helper + deploy tree access: PASS'"
+        "docker compose version --short; nginx -t; "
+        "docker inspect --format '{{.State.Health.Status}}' kajovo-prod-api-1 | grep -qx healthy; "
+        "echo 'CML3-dev, cml3-sudo, Docker, Nginx and release path: PASS'"
     )
 
 
@@ -310,30 +272,46 @@ def cmd_deploy() -> None:
     if not archive:
         raise SystemExit("Missing RELEASE_ARCHIVE")
     verify_published_archive(Path(archive))
-    cmd_prepare_upload()
-    upload(Path(archive), f"~/{archive}")
+    sha = env("DEPLOY_SHA")
+    scope = env("HOTEL_DEPLOY_SCOPE", "full")
+    if scope not in {"api-admin", "full"}:
+        raise SystemExit("Unknown deployment scope")
+    cmd_check_helper()
+    # Bundle under the same lock as activation. No remote execution from a user-writable path.
+    import tarfile
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        remote_script = tmp / "kajovo-deploy-remote.sh"
         remote_vars = tmp / "kajovo-deploy-vars.json"
-        remote_script.write_text(remote_script_text(), encoding="utf-8")
         write_remote_vars(remote_vars)
-        remote_script.chmod(0o700)
         remote_vars.chmod(0o600)
-        upload(remote_script, "~/kajovo-deploy-remote.sh")
-        upload(remote_vars, "~/kajovo-deploy-vars.json")
-    quoted_sha = shlex.quote(env("DEPLOY_SHA"))
-    run_remote(
-        "set -euo pipefail; "
-        'upload_home="$HOME"; '
-        f"env DEPLOY_UPLOAD_HOME=\"$upload_home\" DEPLOY_SHA={quoted_sha} HOTEL_DEPLOY_SCOPE={shlex.quote(env('HOTEL_DEPLOY_SCOPE', 'full'))} RELEASE_ARCHIVE={shlex.quote(archive)} "
-        'bash "$upload_home/kajovo-deploy-remote.sh"; '
-        'rm -f "$upload_home/kajovo-deploy-remote.sh"'
-    )
+        bundle = tmp / "upload.tar"
+        with tarfile.open(bundle, "w") as tf:
+            tf.add(archive, arcname="release.tgz")
+            tf.add(remote_vars, arcname=remote_vars.name)
+        payload = bundle.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        verify_published_archive(Path(archive))
+        command = (
+            'install -d -m 700 "$HOME"; '
+            'work=$(mktemp -d "$HOME/transfer.XXXXXXXX"); '
+            "trap 'rm -rf -- \"$work\"' EXIT; "
+            'cat > "$work/data"; '
+            f'echo "{digest}  $work/data" | sha256sum -c -; '
+            'tar -xf "$work/data" -C "$work"; '
+            f'export DEPLOY_SHA={sha} HOTEL_DEPLOY_SCOPE={scope} RELEASE_ARCHIVE=release.tgz; '
+            'export DEPLOY_UPLOAD_HOME="$HOME"; '
+            'test ! -e "$HOME/kajovo-deploy-releases/$DEPLOY_SHA"; '
+            'mv "$work/release.tgz" "$HOME/release.tgz"; '
+            'mv "$work/kajovo-deploy-vars.json" "$HOME/kajovo-deploy-vars.json"; '
+            'rm -rf -- "$work"; trap - EXIT; '
+        )
+        run_remote(command + "\n" + remote_script_text(), payload=payload)
 
 
 def cmd_verify_artifact() -> None:
     deploy_sha = env("DEPLOY_SHA")
+    if not re.fullmatch("[a-f0-9]{40}", deploy_sha):
+        raise SystemExit("Expected full SHA")
     quoted_sha = shlex.quote(deploy_sha)
     run_remote(
         "set -euo pipefail; "

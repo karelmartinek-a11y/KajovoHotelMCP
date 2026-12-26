@@ -418,3 +418,7 @@ GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/ka
 ## Názvy prvků KájovoCML
 
 Názvy souvisejících služeb ověř v [registru KájovoCML](https://github.com/karelmartinek-a11y/KajovoMCPDevelopersMCP/blob/main/docs/REPOSITORIES.md).
+
+## Nasazovací přístup na CML3
+
+Pro KajovoHotelMCP ověř z developerského Macu `ops/cml3 check`. Cíl ověření je kontejnery kajovo-prod-api-1, kajovo-prod-web-1, kajovo-prod-admin-1, kajovo-prod-postgres-1. Profil `CML3-dev` používá přes WireGuard účet `cml3-dev`. Správní operace spouštěj z Macu pomocí `cml3-sudo`. Přihlášení SSH roota je zakázané. Před nasazením publikuj otestovaný commit na GitHub main a porovnej vzdálené SHA. Dodrž [postup přenosu](docs/CML3.md) a pravidla vydání tohoto projektu.

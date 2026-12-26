@@ -1,5 +1,7 @@
 # Automatické ověření API/admin deploye
 
+Pro [kontrolu přístupu](CML3.md) spusť z Macu `ops/cml3 probe` a `python3 scripts/github_deploy_via_ssh.py check-helper`. Starší jméno skriptu zůstalo kvůli kompatibilitě. Používá pouze `CML3-dev` a místní `cml3-sudo`. Nasazovací klíč, heslo a adresu z nastavení GitHubu nepřebírá. Ověření přístupu nespouští úklid ani přepnutí. U balíčků s vlastní podepsanou konfigurací Compose zachovej odpovídající plán, připojené soubory a svazky. Při návratu ověř přesný zdroj původní konfigurace.
+
 Aktuální pravidlo je v [AGENTS.md](../AGENTS.md). Testy a přejímka
 artefaktu probíhají na developerském PC. GitHub workflow testů a navázaného
 automatického produkčního nasazení jsou vypnuté. Popis níže slouží jako

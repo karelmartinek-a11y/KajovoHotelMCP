@@ -42,6 +42,8 @@ def test_ssh_connection_uses_keepalive(monkeypatch) -> None:
     command, command_env = module.ssh_base()
 
     assert command_env is None
+    assert command[-1] == "CML3-dev"
+    assert "example.test" not in command and "/tmp/key" not in command
     assert "ServerAliveInterval=30" in command
     assert "ServerAliveCountMax=20" in command
 
@@ -275,3 +277,46 @@ def test_server_rejects_non_artifact_deploy_before_docker(override):
     assert result.returncode == 1
     assert "artefakt" in result.stderr
     assert "git " not in script.read_text()
+
+
+def test_privileged_transport_uses_local_helper_and_stdin(monkeypatch):
+    module = _load_deploy_module()
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)))
+    module.run_remote("cat >/dev/null", payload=b"binary-fixture")
+    cmd, opts = calls.pop()
+    assert cmd[0] == str(Path.home() / ".local/bin/cml3-sudo")
+    assert cmd[1] == "/usr/bin/flock"
+    assert "binary-fixture" not in str(cmd)
+    assert opts["input"] == b"binary-fixture" and opts["check"]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SystemExit):
+        module.run_remote("true")
+    assert not calls
+
+
+def test_bundle_and_activation_share_lock(tmp_path, monkeypatch):
+    import io
+    import tarfile
+    module = _load_deploy_module()
+    archive = tmp_path / "release with spaces.tar.gz"
+    archive.write_bytes(b"fixture")
+    monkeypatch.setenv("RELEASE_ARCHIVE", str(archive))
+    monkeypatch.setenv("DEPLOY_SHA", "a" * 40)
+    monkeypatch.setenv("HOTEL_DEPLOY_SCOPE", "api-admin")
+    monkeypatch.setattr(module, "verify_published_archive", lambda _: None)
+    monkeypatch.setattr(module, "cmd_check_helper", lambda: None)
+    monkeypatch.setattr(module, "write_remote_vars", lambda file: file.write_text("{}"))
+    calls = []
+    monkeypatch.setattr(module, "run_remote", lambda script, payload: calls.append((script, payload)))
+    module.cmd_deploy()
+    assert len(calls) == 1
+    script, payload = calls[0]
+    assert "sudo -n" not in script and "sshpass" not in script
+    assert "HOTEL_DEPLOY_SCOPE=api-admin" in script
+    assert script.index("sha256sum -c") < script.index("tar -xf") < script.index("deploy-production.sh")
+    subprocess.run(["bash", "-n"], input=script.encode(), check=True)
+    with tarfile.open(fileobj=io.BytesIO(payload)) as tf:
+        assert tf.extractfile("release.tgz").read() == b"fixture"
+        assert tf.extractfile("kajovo-deploy-vars.json").read() == b"{}"

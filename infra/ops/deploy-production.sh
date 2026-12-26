@@ -19,7 +19,6 @@ DEPLOY_SOURCE_SHA="${DEPLOY_SOURCE_SHA:-}"
 HOST_NGINX_TEMPLATE="${HOST_NGINX_TEMPLATE:-$ROOT_DIR/infra/reverse-proxy/production-host.conf}"
 HOST_NGINX_SITE_PATH="${HOST_NGINX_SITE_PATH:-/etc/nginx/sites-available/hotel.hcasc.cz.conf}"
 HOST_NGINX_ENABLED_PATH="${HOST_NGINX_ENABLED_PATH:-/etc/nginx/sites-enabled/hotel.hcasc.cz.conf}"
-HOST_NGINX_SYNC_HELPER="${HOST_NGINX_SYNC_HELPER:-/usr/local/bin/kajovo-sync-hotel-nginx}"
 HOTEL_DEPLOY_SCOPE="${HOTEL_DEPLOY_SCOPE:-full}"
 
 require_cmd() {
@@ -33,6 +32,11 @@ require_cmd() {
 if [[ "$SKIP_GIT_SYNC" != true || "$EXPECTED_BRANCH" != main || -n "$EXPECTED_TAG" ||
       "${GITHUB_ACTIONS:-}" == true || ! "$DEPLOY_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Vyžadován je artefakt z main s úplným SHA přenesený přímo z vývojového počítače." >&2
+  exit 1
+fi
+
+if [[ "$EUID" != 0 || "${SUDO_USER:-}" != cml3-dev || "$(hostname -s)" != cml3 ]]; then
+  echo "Vyžadováno spuštění přes cml3-sudo z Macu." >&2
   exit 1
 fi
 
@@ -222,14 +226,7 @@ sync_host_nginx_config() {
     return 0
   fi
 
-  if [[ -x "$HOST_NGINX_SYNC_HELPER" ]] && sudo -n "$HOST_NGINX_SYNC_HELPER" \
-    "$HOST_NGINX_TEMPLATE" \
-    "$HOST_NGINX_SITE_PATH" \
-    "$HOST_NGINX_ENABLED_PATH"; then
-    return 0
-  fi
-
-  echo "Deploy uzivatel nema prava pro host-level Nginx sync a helper $HOST_NGINX_SYNC_HELPER neni dostupny pres sudo -n." >&2
+  echo "Pro správu Nginxu použij na Macu cml3-sudo." >&2
   exit 1
 }
 
