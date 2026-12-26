@@ -1,9 +1,7 @@
 {
   "name": "KájovoHotel",
   "styles": [
-    "apps/kajovo-hotel-api/app/web_ui/ui.css",
-    "apps/kajovo-hotel-admin/src/login.css",
-    "apps/kajovo-hotel-web/src/login.css"
+    "apps/kajovo-hotel-api/app/web_ui/ui.css"
   ],
-  "version": "v.2026.12.26.01.46.beta"
+  "version": "v.2026.12.26.10.02.beta"
 }

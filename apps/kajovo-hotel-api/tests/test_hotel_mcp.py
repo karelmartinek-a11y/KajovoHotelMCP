@@ -290,6 +290,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 discovery = (await sdk.list_tools()).tools
                 assert discovery and all(t.meta["hcasc.cz/applicationVersion"] == "0.1.3" for t in discovery)
                 expected_tools = {
+                    "hotel_overview_get",
                     "breakfast_day_get",
                     "breakfast_order_get",
                     "breakfast_daily_export",
@@ -306,6 +307,10 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                     }
                 assert {item.name for item in discovery} == expected_tools
                 assert all("title" not in item.inputSchema for item in discovery)
+                assert (await sdk.call_tool("hotel_locale_get", {})).isError
+                assert (await sdk.call_tool("breakfast_lighting_get", {})).isError
+                overview = (await sdk.call_tool("hotel_overview_get", {})).structuredContent
+                assert overview.get("open_issues") is None and not overview["warehouses"]
                 day = await sdk.call_tool("breakfast_day_get", {"day": DAY.isoformat(), "limit": 1})
                 assert not day.isError
                 assert day.structuredContent["summary"]["total_guests"] == 3
@@ -417,6 +422,9 @@ def test_signed_member_discovery_follows_cml_grants_even_in_an_open_session(hote
             await sdk.initialize()
             names = {tool.name for tool in (await sdk.list_tools()).tools}
             assert names == {
+                "hotel_locale_get",
+                "hotel_locale_set",
+                "hotel_overview_get",
                 "lost_found_list",
                 "lost_found_get",
                 "lost_found_photo_get",
@@ -456,6 +464,8 @@ def test_signed_member_discovery_follows_cml_grants_even_in_an_open_session(hote
             download = photo.structuredContent["href"].replace(CML + "/sections/hotel", "/cml-web")
             file = await http.get(download)
             assert file.status_code == 200 and file.content.startswith(b"\x89PNG")
+            matches = await sdk.call_tool("lost_found_list", {"search": "DETAIL 2"})
+            assert [item["id"] for item in matches.structuredContent["items"]] == [3]
             day_filter = await sdk.call_tool(
                 "lost_found_list", {"start_day": DAY.isoformat(), "end_day": DAY.isoformat()}
             )
@@ -478,10 +488,19 @@ def test_signed_member_discovery_follows_cml_grants_even_in_an_open_session(hote
             with factory.begin() as db:
                 db.get(PortalUser, 1).is_active = False
             assert {tool.name for tool in (await sdk.list_tools()).tools} == names
+            saved = await sdk.call_tool("lost_found_create", {
+                "operation_id": str(uuid.uuid4()),
+                "item": {"item_type": "lost", "description": "Signed permission only"},
+            })
+            assert saved.structuredContent["state"] == "completed"
+            operation = saved.structuredContent["operation_id"]
+            assert (await sdk.call_tool("hotel_overview_get", {})).structuredContent["new_lost_found"] == 5
             claims["grant"]["permissions"] = ["hotel.breakfast"]
             changed = {tool.name for tool in (await sdk.list_tools()).tools}
             assert "breakfast_day_get" in changed and "lost_found_list" not in changed
             assert (await sdk.call_tool("lost_found_list", {"item_type": "found"})).isError
+            assert (await sdk.call_tool("hotel_operation_get", {"operation_id": operation})).isError
+            assert (await sdk.call_tool("hotel_overview_get", {})).structuredContent.get("new_lost_found") is None
             claims.pop("grant")
             assert (await http.post("/cml-web/mcp", json={})).status_code == 401
 
@@ -584,6 +603,8 @@ def test_writes_reuse_native_actions_and_resume_only_the_original_receipt(
                 changes={"status": "served"},
             )
             assert served["state"] == "completed"
+            page = await run_tool("breakfast_day_get", day=DAY.isoformat(), limit=1)
+            assert (page["served_guests"], page["remaining_guests"]) == (4, 3)
             reset = await run_tool(
                 "breakfast_orders_reactivate",
                 operation_id=str(uuid.uuid4()),
@@ -735,6 +756,9 @@ def test_issues_member_has_only_the_granted_catalog_and_uses_native_actions(
             await sdk.initialize()
             catalog = (await sdk.list_tools()).tools
             assert {tool.name for tool in catalog} == {
+                "hotel_locale_get",
+                "hotel_locale_set",
+                "hotel_overview_get",
                 "issue_list",
                 "issue_get",
                 "issue_photo_get",
@@ -752,6 +776,8 @@ def test_issues_member_has_only_the_granted_catalog_and_uses_native_actions(
                 assert not result.isError, result.content
                 return result.structuredContent
 
+            assert (await call("issue_list", search="%"))["items"] == []
+            assert (await call("hotel_overview_get"))["open_issues"] == 2
             first = await call("issue_list", room_number="104", limit=1)
             second = await call(
                 "issue_list", room_number="104", limit=1, before_id=first["next_before_id"]
@@ -842,6 +868,8 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
         ):
             await sdk.initialize()
             assert {item.name for item in (await sdk.list_tools()).tools} == {
+                "hotel_locale_get",
+                "hotel_locale_set",
                 "housekeeping_rooms_list",
                 "housekeeping_room_get",
                 "housekeeping_room_status_set",
@@ -987,7 +1015,11 @@ def test_inventory_resolves_only_the_scoped_warehouse_and_reuses_native_transact
         ):
             await sdk.initialize()
             catalog = {item.name: item.inputSchema for item in (await sdk.list_tools()).tools}
-            assert len(catalog) == 21 and "issue_list" not in catalog
+            assert len(catalog) == 24 and "issue_list" not in catalog
+            result = await sdk.call_tool("hotel_overview_get", {})
+            assert result.structuredContent["warehouses"] == {
+                "snidane": {"items": 2, "totals_by_unit": {"g": 20}}
+            }
             assert catalog["inventory_items_list"]["$defs"]["Warehouse"]["enum"] == ["snidane"]
             assert catalog["inventory_movement_add"]["$defs"]["Warehouse"]["enum"] == ["snidane"]
             denied = await sdk.call_tool(
@@ -1098,8 +1130,9 @@ def test_inventory_resolves_only_the_scoped_warehouse_and_reuses_native_transact
             engine.dispose()
 
 
+@pytest.mark.parametrize("warehouse", ["snidane", "drogerie"])
 def test_egg_order_mcp_reuses_pending_mail_receipt_and_exact_repeat_confirmation(
-    hotel_mcp_app, monkeypatch
+    hotel_mcp_app, monkeypatch, warehouse
 ):
     app, key, factory = hotel_mcp_app
     recipient = "supplier@example.invalid"
@@ -1135,7 +1168,7 @@ def test_egg_order_mcp_reuses_pending_mail_receipt_and_exact_repeat_confirmation
             httpx.AsyncClient(
                 transport=httpx.ASGITransport(app),
                 base_url=ORIGIN,
-                auth=SignedFixtureMember(key, ["hotel.inventory.snidane"]),
+                auth=SignedFixtureMember(key, ["hotel.inventory." + warehouse]),
             ) as http,
             streamable_http_client(ORIGIN + "/cml-web/mcp", http_client=http) as (read, write, *_),
             ClientSession(read, write) as sdk,
@@ -1147,6 +1180,7 @@ def test_egg_order_mcp_reuses_pending_mail_receipt_and_exact_repeat_confirmation
                 assert not result.isError, result.content
                 return result.structuredContent
 
+            assert "inventory_egg_order_submit" in {t.name for t in (await sdk.list_tools()).tools}
             assert (await call("inventory_egg_order_latest"))["order"] is None
             ident = str(uuid.uuid4())
             first = await call("inventory_egg_order_submit", operation_id=ident)
@@ -1294,3 +1328,124 @@ def test_reception_scoped_writes_and_receipt(hotel_mcp_app, monkeypatch, tmp_pat
                         data["selection"]["gluten"] = True
                     assert (await sdk.call_tool("reception_" + kind, dict(subject=subject, **data))).isError
     asyncio.run(run())
+
+
+def test_cml_personal_preferences_and_physical_effect_boundary(hotel_mcp_app, monkeypatch):
+    from app.services.breakfast import lighting
+
+    app, key, factory = hotel_mcp_app
+    auth = SignedFixtureMember(key, ["hotel.breakfast"])
+    sent = []
+
+    async def simulate(config, arguments):
+        if arguments["operation"] == "set":
+            sent.append(arguments)
+            if arguments["revision"] == 6:
+                raise TimeoutError
+            return {"active": True, "status": "partial", "revision": 6}
+        return {"active": False, "status": "ready", "revision": 5}
+
+    monkeypatch.setattr(lighting, "load_config", lambda: {})
+    monkeypatch.setattr(lighting, "smart_lighting", simulate)
+    with factory.begin() as db:
+        db.get(PortalUser, 1).is_active = False
+
+    async def run():
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, auth=auth) as http,
+            streamable_http_client(ORIGIN + "/cml-web/mcp", http_client=http) as (read, write, *_),
+            ClientSession(read, write) as sdk,
+        ):
+            await sdk.initialize()
+
+            async def call(name, **args):
+                result = await sdk.call_tool(name, args)
+                assert not result.isError, result.content
+                return result.structuredContent
+
+            tools = {t.name: t for t in (await sdk.list_tools()).tools}
+            assert tools["breakfast_lighting_set"].annotations.openWorldHint
+            assert tools["breakfast_lighting_get"].annotations.readOnlyHint
+            assert (await call("hotel_locale_get"))["locale"] == "cs"
+            operation = str(uuid.uuid4())
+            assert (await call("hotel_locale_set", operation_id=operation, locale="ml"))["locale"] == "ml"
+            assert (await call("hotel_locale_get"))["locale"] == "ml"
+            assert (await http.get("/cml-web/identity")).json()["preferred_locale"] == "ml"
+            assert (await sdk.call_tool("hotel_locale_set", {"operation_id": operation, "locale": "uk"})).isError
+            assert (await call("breakfast_lighting_get"))["revision"] == 5
+            args = dict(operation_id=str(uuid.uuid4()), change={"active": True, "revision": 5})
+            first = await call("breakfast_lighting_set", **args)
+            assert first["lighting"]["status"] == "partial"
+            assert first == await call("breakfast_lighting_set", **args)
+            assert first == await call("hotel_operation_get", operation_id=args["operation_id"])
+            assert len(sent) == 1 and sent[0]["actor"] == auth.claims["sub"]
+            args = dict(operation_id=str(uuid.uuid4()), change={"active": False, "revision": 6})
+            for _ in range(2):
+                assert (await call("breakfast_lighting_set", **args))["state"] == "uncertain"
+            auth.claims["grant"]["permissions"] = ["hotel.rooms"]
+            assert "breakfast_lighting_set" not in {t.name for t in (await sdk.list_tools()).tools}
+            assert (await sdk.call_tool("breakfast_lighting_set", args)).isError
+            assert (await sdk.call_tool("hotel_overview_get", {})).isError
+            assert len(sent) == 2
+
+    asyncio.run(run())
+
+
+def test_complete_catalog_and_profile_boundaries(monkeypatch):
+    from pathlib import Path
+    from runpy import run_path
+
+    from mcp.server.fastmcp import FastMCP
+
+    from app.api.hotel_mcp import HotelMCP, Principal, _available
+    from app.security.hotel_oauth import SCOPES
+    from app.services.breakfast import lighting
+
+    api = Path(__file__).resolve().parents[1]
+    render = run_path(str(api / "scripts" / "export_hotel_catalog.py"))["render"]
+    assert asyncio.run(render()) == (api.parents[1] / "docs" / "HOTEL_NASTROJE.md").read_text()
+    tools = asyncio.run(FastMCP.list_tools(HotelMCP(lambda: None).server))
+    declarations = {t.name for t in tools}
+    assert len(declarations) == len(tools)
+    assert all(t.description and t.annotations and t.inputSchema for t in tools)
+    monkeypatch.setattr(lighting, "configured", lambda: True)
+
+    def visible(scopes, **context):
+        actor = Principal(
+            key="synthetic", permissions=frozenset(scopes), session={},
+            breakfast_manager=BREAKFAST_WRITE in scopes, **context,
+        )
+        return {name for name in declarations if _available(name, actor)}
+
+    assert not visible([])
+    oauth = visible(SCOPES)
+    assert not any(n.startswith(("reception_", "hotel_locale_", "breakfast_lighting_")) for n in oauth)
+    member = visible([*SCOPES, "profile_locale:write"], cml_subject="user:" + str(uuid.uuid4()))
+    assert member - oauth == {
+        "hotel_locale_get", "hotel_locale_set", "breakfast_lighting_get", "breakfast_lighting_set"
+    }
+    assert declarations - member == {
+        "reception_panel", "reception_service_context", "reception_contact",
+        "reception_diet", "reception_receipt",
+    }
+    assert not any(n.startswith("inventory_egg_") for n in visible(["inventory_drogerie:write"]))
+    monkeypatch.setattr(lighting, "configured", lambda: False)
+    assert "breakfast_lighting_set" not in visible(SCOPES, cml_subject="synthetic")
+
+
+def test_overview_keeps_working_cards_when_one_store_fails(hotel_mcp_app, monkeypatch):
+    from app.services import hotel_mcp_overview as overview
+
+    _, _, factory = hotel_mcp_app
+    accessed = []
+
+    def unavailable(db, store):
+        accessed.append(store)
+        raise OSError("synthetic outage")
+
+    monkeypatch.setattr(overview, "_stock", unavailable)
+    result = overview.collect(factory, frozenset({"lost_found:read", "inventory_drogerie:read"}))
+    assert accessed == [Warehouse.DRUGSTORE]
+    assert result.new_lost_found == 3 and result.open_issues is None
+    assert result.unavailable == ["drogerie"] and not result.warehouses

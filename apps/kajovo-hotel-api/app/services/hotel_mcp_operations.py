@@ -17,6 +17,12 @@ from app.security.hotel_oauth import ORIGIN, check_active_scope
 from app.security.rbac import parse_identity
 
 
+class LightingState(BaseModel):
+    active: bool
+    revision: int
+    status: Literal["ready", "pending", "success", "partial", "interrupted"]
+
+
 class OperationOut(BaseModel):
     operation_id: str
     state: Literal["completed", "rejected", "uncertain", "not_found"]
@@ -26,6 +32,8 @@ class OperationOut(BaseModel):
     updated_at: datetime | None = None
     code: str | None = None
     message: str | None = None
+    lighting: LightingState | None = None
+    locale: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +42,7 @@ class Actor:
     permissions: frozenset[str]
     session: dict[str, Any]
     oauth_digest: str | None = None
+    cml_subject: str | None = None
 
     def identity(self) -> dict[str, Any]:
         return {"public": {"permissions": sorted(self.permissions)}}
@@ -55,6 +64,8 @@ class Actor:
                 },
             }
         )
+        if self.cml_subject is not None:
+            request.state.cml_web_claims = {"sub": self.cml_subject}
         request.state.actor_id, _, request.state.actor_role = parse_identity(request)
         return request
 
@@ -69,7 +80,8 @@ def require_current(db: Session, actor: Actor, permission: str | None = None) ->
     native = actor.session.get("portal_user_id")
     if native is not None:
         user = db.get(PortalUser, native, populate_existing=True)
-        if user is None or not user.is_active:
+        # A signed grant decides access. The linked profile supplies identity only.
+        if user is None or (not actor.cml_subject and not user.is_active):
             raise HTTPException(403, "hotel_scope_denied")
 
 
@@ -91,6 +103,8 @@ def _receipt(previous: dict[str, Any]) -> OperationOut:
         updated_at=body.get("updated_at"),
         code=body.get("code"),
         message=body.get("message"),
+        lighting=body.get("lighting"),
+        locale=body.get("locale"),
     )
 
 

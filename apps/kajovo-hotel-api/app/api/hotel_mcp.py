@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal, TypeVar, cast
 
+from anyio import from_thread
 from fastapi import HTTPException
 from mcp.server.auth.handlers.revoke import RevocationHandler
 from mcp.server.auth.handlers.token import TokenHandler
@@ -30,7 +31,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app.api.routes import breakfast, egg_orders, inventory, issues, recepce
+from app.api.routes import auth, breakfast, egg_orders, inventory, issues, recepce
 from app.api.schemas import (
     BreakfastDietUpdate,
     BreakfastOrderCreate,
@@ -44,6 +45,7 @@ from app.api.schemas import (
     IssueUpdate,
     LostFoundItemCreate,
     LostFoundItemUpdate,
+    LocaleUpdate,
     ReservationAmenityKind,
     ReservationAmenityState,
     ReservationRequirementConfirm,
@@ -81,6 +83,7 @@ from app.security.hotel_oauth import (
 )
 from app.services import hotel_mcp_inventory as stock
 from app.services import hotel_mcp_operations as ops
+from app.services import hotel_mcp_overview as overview
 from app.services import hotel_mcp_reads as reads
 from app.services import hotel_mcp_rooms as rooms
 from app.services import hotel_mcp_writes as writes
@@ -109,8 +112,10 @@ CHANGE = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
+LOCALE_WRITE = "profile_locale:write"
 WRITE_SCOPES = frozenset(
     {
+        LOCALE_WRITE,
         BREAKFAST_WRITE,
         HOUSEKEEPING_WRITE,
         ISSUES_WRITE,
@@ -128,8 +133,13 @@ Category = Annotated[str, Field(min_length=1, max_length=64)]
 Room = Annotated[str, Field(min_length=1, max_length=32)]
 Result = TypeVar("Result")
 EGG_ORDER_SCOPE = f"inventory_{Warehouse.BREAKFAST}:write"
+EGG_TOOLS = {"inventory_egg_order_latest", "inventory_egg_order_status", "inventory_egg_order_submit"}
 
 TOOL_SCOPES = {
+    "hotel_locale_get": LOCALE_WRITE,
+    "hotel_locale_set": LOCALE_WRITE,
+    "breakfast_lighting_get": BREAKFAST_WRITE,
+    "breakfast_lighting_set": BREAKFAST_WRITE,
     "breakfast_day_get": BREAKFAST_READ,
     "breakfast_order_get": BREAKFAST_READ,
     "breakfast_daily_export": BREAKFAST_READ,
@@ -148,9 +158,6 @@ TOOL_SCOPES = {
     "housekeeping_room_status_set": HOUSEKEEPING_WRITE,
     "housekeeping_requirement_confirm": HOUSEKEEPING_WRITE,
     "housekeeping_amenity_set": HOUSEKEEPING_WRITE,
-    "inventory_egg_order_latest": EGG_ORDER_SCOPE,
-    "inventory_egg_order_status": EGG_ORDER_SCOPE,
-    "inventory_egg_order_submit": EGG_ORDER_SCOPE,
     "breakfast_order_create": BREAKFAST_WRITE,
     "breakfast_order_update": BREAKFAST_WRITE,
     "breakfast_order_delete": BREAKFAST_WRITE,
@@ -211,7 +218,21 @@ def _strip_schema_titles(value: Any) -> Any:
     return value
 
 
+def _egg_scope(actor: Principal) -> str:
+    # The two signed web warehouses share this action. Existing OAuth consents
+    # only cover egg orders under the breakfast warehouse write scope.
+    if actor.cml_subject and EGG_ORDER_SCOPE not in actor.permissions:
+        return f"inventory_{Warehouse.DRUGSTORE}:write"
+    return EGG_ORDER_SCOPE
+
+
 def _available(name: str, actor: Principal) -> bool:
+    if name in EGG_TOOLS:
+        return _egg_scope(actor) in actor.permissions
+    if name == "hotel_overview_get":
+        return not actor.permissions.isdisjoint(overview.CARD_SCOPES)
+    if name in {"breakfast_lighting_get", "breakfast_lighting_set"}:
+        return bool(actor.cml_subject and BREAKFAST_WRITE in actor.permissions and breakfast.lighting.configured())
     if name in {"reception_contact", "reception_diet", "reception_receipt"}:
         return reception_grant.EDIT in actor.permissions
     if name in {"reception_panel", "reception_service_context"}:
@@ -255,7 +276,10 @@ class HotelTools(FastMCP):
                     }
                 )
             )
-        return result
+        return sorted(
+            result,
+            key=lambda tool: (tool.name.split("_")[0], not tool.annotations.readOnlyHint, tool.name),
+        )
 
 
 class HotelMCP:
@@ -266,7 +290,8 @@ class HotelMCP:
         self.server = HotelTools(
             "KájovoHotel",
             instructions="Přehled načti pro zvolený provozní den nebo sklad. Detail vyber podle ID. "
-            "Po nejasném zápisu čti hotel_operation_get s původním operation_id.",
+            "Pro běžné zápisy použij UUIDv4 a po nejistém výsledku hotel_operation_get. "
+            "Objednávku vajec ověř přes inventory_egg_order_status a recepční zápis přes reception_receipt.",
             stateless_http=True,
             json_response=True,
             max_request_body_size=65_536,
@@ -276,6 +301,7 @@ class HotelMCP:
                 allowed_origins=sorted(ALLOWED_ORIGINS),
             ),
         )
+        self._register_ui()
         self._register()
         self._register_stock_reads()
         self._register_writes()
@@ -389,9 +415,13 @@ class HotelMCP:
         state = scope.get("state", {})
         cml_permissions = state.get("hotel_mcp_permissions")
         if cml_permissions is not None and state.get("cml_web_claims"):
+            permissions = frozenset(cml_permissions).intersection(SCOPES)
+            if state["_kajovo_auth_session"].get("portal_user_id"):
+                permissions = permissions | {LOCALE_WRITE}
             actor = Principal(
                 key=owner_key(state["cml_web_claims"]),
-                permissions=frozenset(cml_permissions).intersection(SCOPES),
+                cml_subject=state["cml_web_claims"]["sub"],
+                permissions=permissions,
                 session=state["_kajovo_auth_session"],
                 breakfast_manager=state.get("hotel_mcp_breakfast_manager", False),
             )
@@ -469,6 +499,65 @@ class HotelMCP:
                 return operation(db)
             except HTTPException as error:
                 raise ToolError(str(error.detail)) from None
+
+    def _register_ui(self) -> None:
+        @self.server.tool(annotations=READ)
+        async def hotel_overview_get() -> overview.Overview:
+            """Přehled podle práv. Snídaně dnes a zítra v Praze, otevřené závady, nové ztráty i nálezy a zásoby po jednotkách. Nedostupné karty uvádí unavailable."""
+            actor = principal.get()
+            if actor is None or not _available("hotel_overview_get", actor):
+                raise ToolError("hotel_scope_denied")
+            return await run_in_threadpool(overview.collect, self.sessions, actor.permissions)
+
+        @self.server.tool(annotations=READ)
+        async def hotel_locale_get() -> LocaleUpdate:
+            """Zjisti uložený jazyk vlastního členského profilu v CML."""
+            def read(db: Session) -> LocaleUpdate:
+                actor = principal.get()
+                request = actor.request("GET", "/api/auth/locale", "")
+                return LocaleUpdate(locale=auth.preferred_locale_for_session(request, db))
+            return await run_in_threadpool(self._read, LOCALE_WRITE, read)
+
+        @self.server.tool(annotations=CHANGE)
+        async def hotel_locale_set(operation_id: UUID4, locale: Literal["cs", "en", "uk", "ml"]) -> ops.OperationOut:
+            """Ulož jazyk vlastního členského profilu v CML. Výsledek ověř přes hotel_locale_get."""
+            def save(request: Request, db: Session) -> dict:
+                result = auth.update_portal_locale(LocaleUpdate(locale=locale), request, db)
+                return {"locale": result.preferred_locale}
+            return await run_in_threadpool(
+                self._write, operation_id, "hotel_locale_set", "PATCH", "/api/auth/locale",
+                {"locale": locale}, save,
+            )
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def breakfast_lighting_get() -> ops.LightingState:
+            """Zjisti stav světel snídaní v KájovoSmart a aktuální revision pro změnu. Jen podepsané CML."""
+            actor = principal.get()
+            if actor is None or not _available("breakfast_lighting_get", actor):
+                raise ToolError("hotel_scope_denied")
+            request = actor.request("GET", "/api/v1/breakfast/lighting", "")
+            try:
+                return ops.LightingState.model_validate(await breakfast.get_breakfast_lighting(request))
+            except HTTPException as error:
+                raise ToolError(str(error.detail)) from None
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
+        async def breakfast_lighting_set(
+            operation_id: UUID4, change: breakfast.BreakfastLightingChange
+        ) -> ops.OperationOut:
+            """Nastav fyzická světla snídaní podle active a poslední revision. Jen podepsané CML. Stav příkazu je v lighting.status. Při nejistotě čti účtenku a stav světel."""
+            actor = principal.get()
+            if actor is None or not _available("breakfast_lighting_set", actor):
+                raise ToolError("hotel_scope_denied")
+
+            def send(request: Request, db: Session) -> dict:
+                result = from_thread.run(breakfast.set_breakfast_lighting, request, change)
+                return {"lighting": ops.LightingState.model_validate(result).model_dump()}
+
+            return await run_in_threadpool(
+                self._write, operation_id, "breakfast_lighting_set", "POST",
+                "/api/v1/breakfast/lighting", change.model_dump(), send, success_status=200,
+            )
 
     def _register(self) -> None:
         def acting(subject: str) -> str:
@@ -562,7 +651,7 @@ class HotelMCP:
         async def breakfast_day_get(
             day: date, after: After = 0, limit: PageSize = 10
         ) -> reads.BreakfastDay:
-            """Přečti součty snídaní a stránku objednávek dne. Pokračuj pomocí next_after."""
+            """Přečti vydané a zbývající porce za celý den a stránku objednávek. Pokračuj pomocí next_after."""
             return await run_in_threadpool(
                 self._read,
                 BREAKFAST_READ,
@@ -574,7 +663,7 @@ class HotelMCP:
             order_id: Identifier,
             include_reservations: bool = False,
         ) -> reads.BreakfastOrderDetail:
-            """Přečti objednávku. Volba include_reservations přidá rezervace a jejich diety."""
+            """Přečti snídani a updated_at. include_reservations přidá pobyty, hosty, zemi a diety včetně verzí."""
             return await run_in_threadpool(
                 self._read,
                 BREAKFAST_READ,
@@ -597,12 +686,13 @@ class HotelMCP:
             status: LostFoundStatus | None = None,
             category: Category | None = None,
             room_number: Room | None = None,
+            search: Guest | None = None,
             before_id: Identifier | None = None,
             limit: PageSize = 10,
             start_day: date | None = None,
             end_day: date | None = None,
         ) -> reads.LostFoundPage:
-            """Najdi ztráty nebo nálezy. Pokračuj pomocí next_before_id."""
+            """Najdi ztráty nebo nálezy podle dne události, stavu a pokoje. search hledá i v popisu a předání. Pokračuj pomocí next_before_id."""
             return await run_in_threadpool(
                 self._read,
                 LOST_FOUND_READ,
@@ -613,6 +703,7 @@ class HotelMCP:
                     category=category,
                     room_number=room_number,
                     before_id=before_id,
+                    search=search,
                     limit=limit,
                     start_day=start_day,
                     end_day=end_day,
@@ -650,10 +741,11 @@ class HotelMCP:
             status: IssueStatus | None = None,
             location: Guest | None = None,
             room_number: Room | None = None,
+            search: Guest | None = None,
             before_id: Identifier | None = None,
             limit: PageSize = 10,
         ) -> reads.IssuePage:
-            """Najdi hlášené závady podle pokoje, stavu nebo priority. Pokračuj pomocí next_before_id."""
+            """Najdi závady podle pokoje, stavu či priority. search hledá i v popisu, místě a přiřazení. Pokračuj pomocí next_before_id."""
             return await run_in_threadpool(
                 self._read,
                 ISSUES_READ,
@@ -664,6 +756,7 @@ class HotelMCP:
                     location=location,
                     room_number=room_number,
                     before_id=before_id,
+                    search=search,
                     limit=limit,
                 ),
             )
@@ -834,7 +927,7 @@ class HotelMCP:
             raise ToolError("hotel_scope_denied")
         with self.sessions() as db:
             try:
-                ops.require_current(db, actor, EGG_ORDER_SCOPE)
+                ops.require_current(db, actor, _egg_scope(actor))
                 return action(actor.key, db)
             except HTTPException as error:
                 raise ToolError(str(error.detail or "Objednávka nebyla nalezena.")) from None
@@ -842,7 +935,7 @@ class HotelMCP:
     def _register_egg_orders(self) -> None:
         @self.server.tool(annotations=READ)
         async def inventory_egg_order_latest() -> stock.EggLatest:
-            """Přečti poslední vlastní objednávku vajec ze Skladu Snídaně."""
+            """Přečti poslední vlastní objednávku vajec. Oba sklady v CML sdílejí historii odeslání."""
             return await run_in_threadpool(
                 self._egg_order,
                 lambda owner, db: stock.EggLatest(order=egg_orders.latest_for_owner(owner, db)),
@@ -1429,12 +1522,12 @@ class HotelMCP:
                 ),
             )
 
-        @self.server.tool(annotations=CREATE)
+        @self.server.tool(annotations=CREATE.model_copy(update={"openWorldHint": True}))
         async def lost_found_create(
             operation_id: UUID4,
             item: LostFoundItemCreate,
         ) -> ops.OperationOut:
-            """Založ ztrátu nebo nález. U nálezu může vzniknout oznámení ve frontě."""
+            """Založ ztrátu nebo nález. Nový nález spouští oznámení přes WhatsApp. Stav ověř přes lost_found_get."""
             return await run_in_threadpool(
                 self._write,
                 operation_id,
@@ -1503,7 +1596,7 @@ class HotelMCP:
             item_id: Identifier,
             file: ChatFile,
         ) -> ops.OperationOut:
-            """Připoj nahranou fotografii k vybranému nálezu nebo ztrátě."""
+            """Připoj jednu fotografii k záznamu. U nálezu se fotografie předává i přes WhatsApp."""
             return await run_in_threadpool(
                 self._write,
                 operation_id,

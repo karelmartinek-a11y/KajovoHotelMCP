@@ -422,3 +422,14 @@ Názvy souvisejících služeb ověř v [registru KájovoCML](https://github.com
 ## Nasazovací přístup na CML3
 
 Pro KajovoHotelMCP ověř z developerského Macu `ops/cml3 check`. Cíl ověření je kontejnery kajovo-prod-api-1, kajovo-prod-web-1, kajovo-prod-admin-1, kajovo-prod-postgres-1. Profil `CML3-dev` používá přes WireGuard účet `cml3-dev`. Správní operace spouštěj z Macu pomocí `cml3-sudo`. Přihlášení SSH roota je zakázané. Před nasazením publikuj otestovaný commit na GitHub main a porovnej vzdálené SHA. Dodrž [postup přenosu](docs/CML3.md) a pravidla vydání tohoto projektu.
+
+## Parita nástrojů Hotelu
+
+Aktivní funkce porovnávej s `app/web_ui`, registrací FastMCP a granty CML.
+Platné podepsané oprávnění člena platí i při odlišném příznaku aktivity
+jeho místního pracovního profilu. Chybějící profil nepřebírej.
+Jazyk člena a světla vyžadují podepsaný kontext CML. Objednávání vajec
+z obou skladů v CML nerozšiřuje stávající OAuth souhlasy.
+Při změně katalogu obnov [přehled](docs/HOTEL_NASTROJE.md) podle
+[kontraktu](docs/CML_HOTEL_MCP.md). Zkoušky světel i odesílání prováděj
+s izolovanými adaptéry.

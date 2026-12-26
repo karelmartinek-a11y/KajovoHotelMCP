@@ -4,7 +4,7 @@ WORKDIR /workspace
 
 RUN npm install -g pnpm@10.34.4
 
-COPY package.json pnpm-workspace.yaml tsconfig.base.json /workspace/
+COPY package.json pnpm-workspace.yaml tsconfig.base.json cml-release.json /workspace/
 COPY apps/kajovo-hotel-admin/package.json /workspace/apps/kajovo-hotel-admin/package.json
 COPY packages/shared/package.json /workspace/packages/shared/package.json
 COPY packages/ui/package.json /workspace/packages/ui/package.json

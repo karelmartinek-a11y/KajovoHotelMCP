@@ -1,4 +1,9 @@
 :root {
+  --k-release-text: #ffffff;
+  --k-release-x: 5px;
+  --k-release-y: 4px;
+  --k-release-surface: rgb(15 23 42 / 85%);
+  --k-release-layer: 2147483647;
   --k-color-brand-red: #ff0000;
   --k-color-brand-white: #ffffff;
   --k-color-room-empty: #ffffff;
@@ -3036,4 +3041,22 @@ body::before {
     max-height: min(70dvh, 600px);
   }
   .k-shell-header-controls { gap: var(--k-spacing-2); }
+}
+
+@media screen {
+  html[data-hotel-release]::after {
+    content: attr(data-hotel-release);
+    position: fixed;
+    right: max(var(--k-release-x), env(safe-area-inset-right, 0px));
+    bottom: max(var(--k-release-y), env(safe-area-inset-bottom, 0px));
+    z-index: var(--k-release-layer);
+    pointer-events: none;
+    user-select: none;
+    font: 500 10px/1.35 system-ui, sans-serif;
+    color: var(--k-release-text);
+    background: var(--k-release-surface);
+    padding: var(--k-spacing-hairline) var(--k-release-x);
+    border-radius: var(--k-spacing-tight);
+    white-space: nowrap;
+  }
 }

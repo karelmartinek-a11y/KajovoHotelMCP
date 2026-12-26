@@ -136,6 +136,12 @@ def get_daily_summary(
     service_date: date = Query(...),
     db: Session = Depends(get_db),
 ) -> BreakfastDailySummary:
+    return daily_orders_and_summary(service_date, db)[1]
+
+
+def daily_orders_and_summary(
+    service_date: date, db: Session,
+) -> tuple[list[BreakfastOrder], BreakfastDailySummary]:
     orders = _visible_breakfast_orders(list(
         db.scalars(
             select(BreakfastOrder)
@@ -148,7 +154,7 @@ def get_daily_summary(
             BreakfastImportProcessedAttachment.parsed_day == service_date
         )
     )
-    return _build_daily_summary(service_date, orders, source_imported_at=source_imported_at)
+    return orders, _build_daily_summary(service_date, orders, source_imported_at=source_imported_at)
 
 
 @router.get("/daily-overview", response_model=BreakfastDailyOverview)
@@ -156,22 +162,8 @@ def get_daily_overview(
     service_date: date = Query(...),
     db: Session = Depends(get_db),
 ) -> BreakfastDailyOverview:
-    orders = _visible_breakfast_orders(list(
-        db.scalars(
-            select(BreakfastOrder)
-            .where(BreakfastOrder.service_date == service_date)
-            .order_by(BreakfastOrder.id.desc())
-        )
-    ))
-    source_imported_at = db.scalar(
-        select(func.max(BreakfastImportProcessedAttachment.imported_at)).where(
-            BreakfastImportProcessedAttachment.parsed_day == service_date
-        )
-    )
-    return BreakfastDailyOverview(
-        orders=enrich_orders(db, orders),
-        summary=_build_daily_summary(service_date, orders, source_imported_at=source_imported_at),
-    )
+    orders, summary = daily_orders_and_summary(service_date, db)
+    return BreakfastDailyOverview(orders=enrich_orders(db, orders), summary=summary)
 
 
 class BreakfastLightingChange(BaseModel):

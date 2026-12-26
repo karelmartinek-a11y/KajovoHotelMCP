@@ -39,6 +39,7 @@ import {
   type LostFoundStatus,
 } from '@kajovo/shared';
 import '@kajovo/ui/src/tokens.css';
+import '@kajovo/ui/src/release';
 import './login.css';
 import '@kajovo/ui/src/workspace.css';
 import noGlutenIcon from './assets/diets/no-gluten.png';

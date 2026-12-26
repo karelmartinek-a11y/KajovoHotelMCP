@@ -43,6 +43,8 @@ class BreakfastItem(BaseModel):
 
 class BreakfastDay(BaseModel):
     summary: BreakfastDailySummary
+    served_guests: int
+    remaining_guests: int
     items: list[BreakfastItem]
     next_after: int | None = None
 
@@ -51,6 +53,8 @@ class BreakfastOrderDetail(BreakfastItem):
     service_date: date
     updated_at: datetime | None
     guest_name: str
+    guest_names: str | None = None
+    country_code: str | None = None
     note: str | None
     diet_no_gluten: bool
     diet_no_milk: bool
@@ -59,21 +63,12 @@ class BreakfastOrderDetail(BreakfastItem):
 
 
 def breakfast_day(db: Session, day: date, after: int, limit: int) -> BreakfastDay:
-    summary = breakfast.get_daily_summary(service_date=day, db=db)
-    orders = list(
-        db.scalars(
-            select(BreakfastOrder)
-            .where(
-                BreakfastOrder.service_date == day,
-                BreakfastOrder.id > after,
-                BreakfastOrder.guest_count > 0,
-            )
-            .order_by(BreakfastOrder.id)
-            .limit(limit + 1)
-        )
-    )
+    rows, summary = breakfast.daily_orders_and_summary(day, db)
+    orders = sorted((row for row in rows if row.id > after), key=lambda row: row.id)
     return BreakfastDay(
         summary=summary,
+        served_guests=sum(row.guest_count for row in rows if row.status == "served"),
+        remaining_guests=sum(row.guest_count for row in rows if row.status in {"pending", "preparing"}),
         items=[BreakfastItem.model_validate(row) for row in orders[:limit]],
         next_after=orders[limit - 1].id if len(orders) > limit else None,
     )
@@ -92,6 +87,8 @@ def breakfast_order(db: Session, order_id: int, include_reservations: bool) -> B
         service_date=order.service_date,
         updated_at=order.updated_at,
         guest_name=order.guest_name,
+        guest_names=getattr(order, "guest_names", None) if include_reservations else None,
+        country_code=getattr(order, "country_code", None) if include_reservations else None,
         note=order.note,
         diet_no_gluten=order.diet_no_gluten,
         diet_no_milk=order.diet_no_milk,
@@ -143,6 +140,7 @@ def lost_found_list(
     category: str | None,
     room_number: str | None,
     before_id: int | None,
+    search: str | None = None,
     limit: int,
     start_day: date | None = None,
     end_day: date | None = None,
@@ -166,6 +164,10 @@ def lost_found_list(
     ):
         if value is not None:
             query = query.where(column == value)
+    if search:
+        query = query.where(or_(*(column.icontains(search, autoescape=True) for column in (
+            LostFoundItem.description, LostFoundItem.location, LostFoundItem.category, LostFoundItem.room_number, LostFoundItem.claimant_name, LostFoundItem.claimant_contact, LostFoundItem.handover_note,
+        ))))
     if before_id is not None:
         cursor = db.scalar(query.where(LostFoundItem.id == before_id))
         if cursor is None:
@@ -274,6 +276,7 @@ def issue_list(
     location: str | None,
     room_number: str | None,
     before_id: int | None,
+    search: str | None = None,
     limit: int,
 ) -> IssuePage:
     query = select(Issue)
@@ -285,6 +288,10 @@ def issue_list(
     ):
         if value is not None:
             query = query.where(column == value)
+    if search:
+        query = query.where(or_(*(column.icontains(search, autoescape=True) for column in (
+            Issue.title, Issue.description, Issue.location, Issue.room_number, Issue.assignee,
+        ))))
     if before_id is not None:
         cursor = query.where(Issue.id == before_id)
         if db.scalar(cursor.with_only_columns(Issue.id)) is None:

@@ -1,5 +1,9 @@
 # Kájovo Hotel Monorepo
 
+Aktivní sekci Hotelu obsluhuje API v `app/web_ui` přes KájovoCML.
+[Mapa funkcí a práv](docs/HOTEL_PARITA.md) · [Katalog MCP](docs/HOTEL_NASTROJE.md).
+Níže popsané React aplikace a lokální přihlašování patří k původním klientům.
+
 Nastavení Hotelu v CML nabízí denní WhatsApp souhrn snídaní na následující den,
 volbu času a více příjemců. Provozní kontrakt a napojení na Komunikaci:
 [Denní přehled snídaní](docs/change-impact-breakfast-whatsapp.md).
@@ -49,7 +53,7 @@ Current Dagmar capabilities and retired connector boundary: [connector retiremen
 
 ## Vývoj a CI
 
-Commit a push přímo na `main`, bez nových PR. Před pushem `pnpm ci:gates`; GitHub spouští jediný základní validační plán a kontrolu produkčních Docker image. Úspěšné CI nad aktuálním main SHA dovolí deploy. Rozsah a omezení důkazu: [CI gates](docs/ci-gates.md).
+Před publikací na `main` spusť místně `pnpm ci:gates`. Pro kvalifikaci jazykových variant nastav `CML_SHARED_ASSETS` na `public/library/assets` v odpovídající kopii KájovoCML. Použij izolované testovací databáze podle [pokynů](AGENTS.md). Provozní postup popisuje [CML3](docs/CML3.md).
 
 Pokojská v CML používá původní Hotel dlaždice jako vizuální referenci.
 Nový spodní detail zůstává v právě viditelné části CML a během ukládání

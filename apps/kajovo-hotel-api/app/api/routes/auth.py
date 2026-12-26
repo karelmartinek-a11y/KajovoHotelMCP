@@ -707,7 +707,7 @@ def auth_me(request: Request, db: Session = Depends(get_db)) -> AuthIdentityResp
     role = session["role"]
     roles = [str(item) for item in session.get("roles", [role])]
     active_role = str(session["active_role"]) if session.get("active_role") else None
-    permissions = get_permissions(active_role) if active_role else []
+    permissions = session.get("cml_permissions", get_permissions(active_role) if active_role else [])
     return AuthIdentityResponse(
         email=session["email"],
         role=role,
@@ -783,7 +783,13 @@ def web_activity(request: Request, response: Response, db: Session = Depends(get
 def update_portal_locale(
     payload: LocaleUpdate, request: Request, db: Session = Depends(get_db),
 ) -> AuthIdentityResponse:
-    session, user = _current_user_from_session(request, db)
+    session = require_session(request, db)
+    if getattr(request.state, "cml_web_claims", None) and session.get("portal_user_id"):
+        user = db.get(PortalUser, session["portal_user_id"])
+        if user is None:
+            raise HTTPException(403, "Profile unavailable")
+    else:
+        session, user = _current_user_from_session(request, db)
     if session["actor_type"] != "portal":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Portal account required")
     user.preferred_locale = payload.locale
