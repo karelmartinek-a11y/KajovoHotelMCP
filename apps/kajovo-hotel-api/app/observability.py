@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.audit_utils import sanitize_for_audit
+from app.config import get_settings
 from app.db.models import AuditTrail
 from app.db.session import SessionLocal
 from app.security.rbac import parse_identity, role_for_audit
@@ -67,6 +68,8 @@ class RepeatedErrorFilter(logging.Filter):
         if record.levelno < logging.WARNING:
             return True
         context = getattr(record, 'context', {})
+        if record.name == 'kajovo.api' and context.get('code') == 'http_502':
+            return True
         key = (record.name, hashlib.sha256(str(record.msg).encode()).digest(), context.get('component'), context.get('code'))
         now = time.monotonic()
         with self.lock:
@@ -230,7 +233,17 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["x-request-id"] = request_id
 
         if response.status_code >= 500 or response.status_code in {401, 403, 429}:
+            diagnostic = {}
+            if response.status_code == 502:
+                diagnostic = {
+                    'release': get_settings().app_version,
+                    'route': getattr(request.scope.get('route'), 'path', 'unmatched'),
+                    **getattr(request.state, 'gateway_failure', {'failure_chain': ['direct_response']}),
+                }
+                if ref := getattr(request.state, 'hotel_operation_ref', None):
+                    diagnostic['operation_ref'] = ref
             logger.warning('request.failed', extra={'context': {
+                **diagnostic,
                 'request_id': request_id, 'component': module, 'code': 'http_' + str(response.status_code),
                 'method': request.method, 'latency_ms': latency_ms,
             }})

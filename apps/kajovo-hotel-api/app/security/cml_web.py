@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.responses import FileResponse, JSONResponse
 
+from app.gateway_diagnostics import operation_ref
 from app.security.cml_assertion import (
     AssertionDenied,
     WebVerifier,
@@ -273,10 +274,23 @@ class CmlWebBoundary:
             permission = module + ':write' if module else None
             if scope['method'] not in {'GET', 'HEAD'} and permission and 'idempotency-key' in headers:
                 ident = request_id(headers['idempotency-key'])
+                forwarded['state']['hotel_operation_ref'] = operation_ref(ident)
                 previous = await asyncio.to_thread(self.requests.admit, owner_key(claims), ident, identity, scope['method'], exact_path, bytes(body), permission)
                 if previous is not None:
                     if previous['state'] != 'completed':
                         raise ReceiptFault('WEB_REQUEST_UNCERTAIN', 409)
+                    if previous['status'] == 502:
+                        import logging
+
+                        from app.config import get_settings
+                        logging.getLogger('kajovo.api').warning('request.failed', extra={'context': {
+                            'request_id': (headers['x-request-id'] if re.fullmatch(
+                                r'[0-9a-f]{32}', headers.get('x-request-id', '')) else 'missing'),
+                            'code': 'http_502',
+                            'release': get_settings().app_version, 'component': module,
+                            'operation_ref': forwarded['state']['hotel_operation_ref'],
+                            'failure_chain': ['receipt_replay'],
+                        }})
                     from starlette.responses import Response
                     response = Response(status_code=204) if previous['status'] == 204 else JSONResponse(previous['body'], status_code=previous['status'])
                     response.headers['Cache-Control'] = 'no-store'

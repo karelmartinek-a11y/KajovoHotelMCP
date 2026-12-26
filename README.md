@@ -1,7 +1,7 @@
 # Kájovo Hotel Monorepo
 
 Aktivní sekci Hotelu obsluhuje API v `app/web_ui` přes KájovoCML.
-[Mapa funkcí a práv](docs/HOTEL_PARITA.md) · [Katalog MCP](docs/HOTEL_NASTROJE.md).
+[Mapa funkcí a práv](docs/HOTEL_PARITA.md) · [Katalog MCP](docs/HOTEL_NASTROJE.md) · [Dohledání chyby 502](docs/observability.md#dohledání-chyby-502).
 Níže popsané React aplikace a lokální přihlašování patří k původním klientům.
 
 Nastavení Hotelu v CML nabízí denní WhatsApp souhrn snídaní na následující den,

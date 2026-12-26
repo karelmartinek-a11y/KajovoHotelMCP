@@ -29,6 +29,7 @@ from app.api.routes.users import router as users_router
 from app.config import get_settings
 from app.db.session import SessionLocal, initialize_database
 from app.db.warehouse import initialize_warehouses
+from app.gateway_diagnostics import gateway_error
 from app.observability import RequestContextMiddleware, configure_logging
 from app.security.auth import ensure_csrf
 from app.services.admin_credentials import ensure_admin_profile
@@ -49,6 +50,7 @@ def has_explicit_admin_env() -> bool:
 def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(title=settings.app_name, version=settings.app_version)
+    app.add_exception_handler(502, gateway_error)
     app.add_middleware(RequestContextMiddleware)
     hotel_mcp = HotelMCP(SessionLocal)
     mcp_routes = hotel_mcp.routes()

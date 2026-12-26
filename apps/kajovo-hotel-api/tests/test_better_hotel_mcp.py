@@ -94,7 +94,7 @@ def test_provider_rejection_does_not_retry(monkeypatch):
 @pytest.mark.parametrize(("times", "attempts"), [([0, 51], 1), ([0, 42, 101], 1), ([0, 42, 43], 2)])
 def test_page_retry_exhausted(monkeypatch, times, attempts):
     calls = []
-    clock = iter(times)
+    clock = iter([*times, times[-1]])
     monkeypatch.setattr(bridge, "time", SimpleNamespace(monotonic=clock.__next__, sleep=lambda _: None))
     monkeypatch.setattr(bridge, "_token", lambda: "fixture")
 

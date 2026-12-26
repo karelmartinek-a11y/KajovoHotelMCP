@@ -225,7 +225,8 @@ def main():
             time.sleep(.1)
             rows = access_rows()
             assert len(rows) - before == len(marked_paths), "Expected one host access row per marked request"
-            expected_fields = {"component", "request_id", "method", "route", "status", "bytes", "seconds"}
+            expected_fields = {"component", "request_id", "method", "route", "status", "bytes", "seconds",
+                               "at", "epoch", "pid", "connection", "sequence", "upstream", "connect", "header", "response"}
             assert all(set(row) == expected_fields for row in rows)
             raw = json.dumps(rows)
             assert query_marker not in raw and ref_marker not in raw and "?" not in raw
@@ -270,7 +271,8 @@ def main():
             run("docker", "exec", host, "nginx", "-s", "reload")
             time.sleep(.5)
             failed_path = "/api/health?probe=" + query_marker
-            assert request(failed_path, referer)[0] == 502
+            failed_status, failed_headers, _ = request(failed_path, referer)
+            assert failed_status == 502
             time.sleep(.1)
             errors = run("docker", "exec", host, "cat", "/var/log/hotelapp/nginx_error.log")
             matching = [line for line in errors.splitlines() if query_marker in line]
@@ -278,6 +280,8 @@ def main():
                 and failed_path in line and referer in line for line in matching), "Missing ordinary upstream error with synthetic request context"
             rows = access_rows()
             assert rows[-1]["status"] == 502
+            assert rows[-1]["upstream"] == "502" and rows[-1]["header"] == "-"
+            assert [v for k,v in failed_headers if k.lower() == "x-request-id"] == [rows[-1]["request_id"]]
             assert query_marker not in json.dumps(rows) and ref_marker not in json.dumps(rows)
             print(json.dumps({"result": "PASS", "frontend_access_rows": 0,
                 "marked_public_requests": len(marked_paths), "host_marker_access_rows": len(marked_paths),

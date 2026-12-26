@@ -4,8 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-
-from app.security import hotel_library
+import re
 import threading
 import time
 import uuid
@@ -15,6 +14,8 @@ from typing import Any
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+
+from app.security import hotel_library
 
 ORIGIN = "https://kajovobetterhotel.hcasc.cz"
 ENDPOINT = ORIGIN + "/mcp"
@@ -26,7 +27,11 @@ _cached = ("", 0.0, 0)
 
 
 class BridgeError(RuntimeError):
-    pass
+    def __init__(self, message="", *, code="bridge_error", trace=None):
+        super().__init__(message)
+        self.code = code
+        self.trace = trace
+        self.attempts = []
 
 
 class ReadInterrupted(BridgeError):
@@ -85,23 +90,23 @@ async def _call(name: str, arguments: dict, token: str):
         data = result.structuredContent if isinstance(result.structuredContent, dict) else {}
         error = data.get("error") or {}
         code = error.get("code") if isinstance(error, dict) else None
-        if code not in {"internal_operation_error", "provider_http_error", "CREDENTIAL_INVALID",
+        if not isinstance(code, str) or code not in {"internal_operation_error", "provider_http_error", "CREDENTIAL_INVALID",
                         "access_denied", "audit_unavailable"}:
             code = "other"
         trace = str(error.get("trace_id", "")) if isinstance(error, dict) else ""
-        if len(trace) > 48 or not trace.replace("-", "").isalnum():
+        if not re.fullmatch(r"[a-f0-9]{32}", trace):
             trace = "unknown"
         logging.getLogger(__name__).warning("BetterHotel tool=%s code=%s trace=%s", name, code, trace)
         if (name == READ and code == "internal_operation_error" and data.get("status") == "failed"
                 and error.get("effect_state") == "not_observed"):
-            raise ReadInterrupted("Čtení Better Hotelu bylo přerušeno.")
-        raise BridgeError("KájovoBetterHotelMCP operaci nepotvrdil.")
+            raise ReadInterrupted("Čtení Better Hotelu bylo přerušeno.", code=code, trace=trace)
+        raise BridgeError("KájovoBetterHotelMCP operaci nepotvrdil.", code=code, trace=trace)
     response = result.structuredContent
     if response.get("verification", {}).get("tool") != name:
-        raise BridgeError("Neplatná odpověď KájovoBetterHotelMCP.")
+        raise BridgeError("Neplatná odpověď KájovoBetterHotelMCP.", code="verification_mismatch")
     if name == READ and (not isinstance(response.get("data"), list)
                          or not isinstance(response.get("meta"), dict)):
-        raise BridgeError("Neúplná stránka KájovoBetterHotelMCP.")
+        raise BridgeError("Neúplná stránka KájovoBetterHotelMCP.", code="incomplete_page")
     return response
 
 
@@ -134,22 +139,36 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
             args["cursor"] = query["cursor"]
     else:
         raise BridgeError("Nepodporovaná operace Hotelu.")
-    try:
-        started = time.monotonic()
+    started = time.monotonic()
+    attempts = []
+    for index in range(2):
+        stage = "credentials"
         try:
-            return asyncio.run(_call(name, args, _token()))
-        except (ReadInterrupted, httpx.TransportError, TimeoutError):
-            if name != READ or time.monotonic() - started > 50:
-                raise
-            # A fresh page read is safe. Writes and rate-limited responses never enter here.
-            time.sleep(0.25)
             token = _token()
-            # Count grant resolution and OAuth renewal against the page budget.
+            stage = "mcp"
+            if index == 0:
+                return asyncio.run(_call(name, args, token))
             remaining = 100 - (time.monotonic() - started)
             if remaining <= 0:
-                raise
+                raise ReadInterrupted("Čtení Better Hotelu bylo přerušeno.", code="budget_exhausted")
             return asyncio.run(_retry_page(args, token, remaining))
-    except BridgeError:
-        raise
-    except Exception:
-        raise BridgeError("Spojení s KájovoBetterHotelMCP selhalo. Ověřte aktuální stav.") from None
+        except Exception as exc:
+            elapsed = time.monotonic() - started
+            attempt = {"stage": stage, "tool": name, "dataset": args.get("dataset"),
+                       "elapsed_ms": round(elapsed * 1000), "page": "next" if "cursor" in args else "first"}
+            if isinstance(exc, BridgeError):
+                attempt.update(code=exc.code, trace_id=exc.trace)
+            else:
+                attempt["code"] = type(exc).__name__
+            attempts.append(attempt)
+            if (index == 0 and name == READ and elapsed <= 50
+                    and isinstance(exc, (ReadInterrupted, httpx.TransportError, TimeoutError))):
+                time.sleep(0.25)
+                continue
+            if isinstance(exc, BridgeError):
+                exc.attempts = attempts
+                raise
+            failure = BridgeError("Spojení s KájovoBetterHotelMCP selhalo. Ověřte aktuální stav.")
+            failure.attempts = attempts
+            raise failure from None
+    raise AssertionError("invalid attempt count")

@@ -63,3 +63,13 @@ Routování a bezpečnostní hlavičky zůstávají součástí kontroly.
 | 6. Instrukce | Aktualizovat kořenový AGENTS.md pro serverové vypnutí access logu a nesanitizovaný error log. |
 | 7. Fixtures a texty | Aktualizovat syntetické markery a izolované statusové scénáře v proxy kontrole; selektory, překlady a uživatelské texty nejsou relevantní. |
 | 8. Build a deploy | Ověřit beze změny Docker COPY, synchronizaci hostové konfigurace, retenci a produkční assety; OpenAPI a generovaný klient nemají změnu kontraktu. |
+
+## Dohledání chyby 502
+
+1. V sekci Hotelu v CML otevři Logging. Podle čísla webového požadavku najdi číslo u služby (upstream). Odpovídá serverovému request_id Hotelu, nikoli ID hotelové operace. Pro přímé volání použij hlavičku X-Request-ID. Pokud CML selže ještě před požadavkem na Hotel, použij fázi a příčinu v CML. Hotel takový požadavek nemusel dostat.
+2. V souboru /var/log/hotelapp/nginx_access.log vyber přesnou shodu request_id. Formát hotel_safe obsahuje at s pásmem, epoch v sekundách, PID obsluhy, číslo spojení a pořadí požadavku na spojení. U všech 502 včetně MCP a OAuth jsou uloženy stav upstreamu a časy navázání spojení, přijetí hlaviček a celé odpovědi. Pomlčka označuje chybějící fázi. U MCP a OAuth se úspěšné požadavky dál nezaznamenávají.
+3. Chybí-li hlavička upstreamu (header je pomlčka), rozliš odmítnuté spojení, předčasné zavření a chybnou hlavičku podle odpovídajícího nativního error logu. Spoj PID, číslo spojení (*connection), čas a pořadí. Obsah řádků nevypisuj ani nekopíruj. Při více kandidátech neodhaduj příčinu. Doba odezvy sama nerozhoduje.
+4. V logu kontejneru příslušného vydání vyber kajovo.api podle request_id a kódu http_502. Tyto záznamy nepodléhají minutovému potlačení opakování. Pole release, route a failure_chain určují verzi, šablonu cesty a typy výjimek s místem v kódu. Přímá odpověď bez výjimky má direct_response. U opakované odpovědi z účtenky najdi původní neúspěšnou operaci podle operation_ref. Jedná se o zkrácený otisk klientského identifikátoru, nikoli pověření.
+5. U klienta BetterHotelu prohlédni attempts v pořadí volání. Záznam obsahuje fázi credentials nebo mcp, nástroj, datovou sadu, označení první nebo další stránky, uplynulý čas a kód. Je-li dostupné trace_id, vyhledej v auditu BetterHotelu stejný identifikátor. Tím lze rozlišit například ReadError a ReadTimeout skryté za internal_operation_error. Při selhání před vydáním identifikátoru rozhodují dostupné lokální typy a fáze. Samotná 502 neopravňuje k opakování zápisu.
+
+V diagnostice nepoužívej těla, parametry, názvy osob, cookies, hodnoty kurzorů, přihlašovací údaje ani zprávy výjimek. Záznamy je nutné vyhodnotit před rotací. Nedostupný audit externí služby ani ztrátu logu nelze nahradit pouhou časovou shodou.
