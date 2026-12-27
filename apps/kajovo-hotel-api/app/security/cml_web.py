@@ -127,7 +127,7 @@ class CmlWebBoundary:
                 if not allowed or query or scope['method'] not in {'GET','POST','PUT','PATCH'}:
                     raise AssertionDenied('central_administration_path_denied')
             if central_settings(claims):
-                if not re.fullmatch(r'api/v1/admin/settings/(?:smtp(?:/(?:status|test-email))?|breakfast-whatsapp(?:/preview)?|breakfast-sync|breakfast-import-logs)', suffix) or query:
+                if not re.fullmatch(r'api/v1/admin/settings/(?:smtp(?:/(?:status|test-email))?|breakfast-whatsapp(?:/(?:preview|view))?|breakfast-sync|breakfast-import-logs)', suffix) or query:
                     raise AssertionDenied('central_settings_path_denied')
                 if scope['method'] not in {'GET', 'HEAD'} and not central_write_authorized(claims):
                     raise AssertionDenied('central_settings_reauthentication_required')
@@ -135,6 +135,16 @@ class CmlWebBoundary:
             suffix = scope['path'][len('/cml-web/'):]
             if any(v in raw_path.lower() for v in ('%2e', '%2f', '%5c', '%25')) or '..' in suffix.split('/') or '\\' in suffix:
                 raise AssertionDenied('path_denied')
+            if suffix == 'api/v1/admin/settings/breakfast-whatsapp/view':
+                if query or scope['method'] != 'GET' or (claims['sub'] != 'KRMAR78' and not central_settings(claims)):
+                    raise AssertionDenied('settings_view_denied')
+                view = {
+                    'contract': 'kajovo-settings-view/1',
+                    'script': (self.ui_root / 'breakfast-view.js').read_text(encoding='utf-8'),
+                    'style': ''.join(line for line in (self.ui_root / 'ui.css').read_text(encoding='utf-8').splitlines() if line.startswith('.breakfast-whatsapp')),
+                }
+                await JSONResponse(view, headers={'Cache-Control': 'no-store'})(scope, receive, send)
+                return
             if suffix == 'api/profiles' or suffix.startswith('api/profiles/'):
                 from app.services.cml_profiles import ProfileFault, ProfileProvisioner
                 if (claims['sub'] != 'KRMAR78' and not central_administrator(claims)) or query:

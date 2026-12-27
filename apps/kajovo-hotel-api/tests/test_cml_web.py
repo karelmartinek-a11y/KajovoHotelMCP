@@ -314,3 +314,29 @@ def test_owner_policy_does_not_authorize_member_or_forged_owner():
     assert central_write_authorized(valid)
     for patch in [dict(sub='user:other'), dict(role='member'), dict(nativeId='1'), dict(authzPolicy='unknown'), dict(authzPolicy=None, reauthUntil=True)]:
         assert not central_write_authorized({**valid, **patch})
+
+
+def test_breakfast_settings_view_requires_settings_or_owner(tmp_path, monkeypatch):
+    from pathlib import Path
+    key, jwks = fixture_key()
+    keyfile = tmp_path / 'public.json'
+    keyfile.write_text(json.dumps(jwks))
+    monkeypatch.setenv('CML_WEB_JWKS_PATH', str(keyfile))
+    engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+    with engine.begin() as conn:
+        conn.execute(text('CREATE TABLE cml_web_nonce(jti text PRIMARY KEY,expires_at bigint NOT NULL)'))
+    boundary = CmlWebBoundary(FastAPI(), audience='hotel', session_factory=sessionmaker(bind=engine),
+                              resolve_identity=lambda *_: {'state': {}, 'public': {'admin': True}},
+                              ui_root=Path(__file__).parents[1] / 'app/web_ui')
+    path = '/cml-web/api/v1/admin/settings/breakfast-whatsapp/view'
+    with TestClient(boundary) as client:
+        def read(**patch):
+            return client.get(path, headers={'Origin': 'https://kajovocml.hcasc.cz',
+                                             'X-CML-Web-Assertion': assertion(key, 'hotel', path, 'GET', b'', **patch),
+                                             'X-CML-Web-Prefix': '/sections/hotel/'})
+        assert read().json()['contract'] == 'kajovo-settings-view/1'
+        user = 'user:' + str(uuid.uuid4())
+        assert read(sub=user, nativeId='1').status_code == 401
+        grant = {'contract': 'kajovo-settings-administration/1', 'permissions': ['settings.access'],
+                 'dataScope': {'kind': 'service'}}
+        assert read(sub=user, grant=grant).status_code == 200
