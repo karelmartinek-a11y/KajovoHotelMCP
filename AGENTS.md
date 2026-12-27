@@ -443,3 +443,10 @@ force-recreate pro předání živého API. Ověř v CML klienta kajovohotel-acc
 a zachovej samostatnou identitu Flow i původní žurnál.
 
 U osobních operací Recepce vyžaduj doklad z CML pro konkrétní pokus a odlišuj účtenky Flow. Přístupy integrací ověřuj přes účelový klient dle docs/HOTEL_CML_PRAVA.md. Neopakuj neověřený zápis.
+
+## CML3 · provozní cesty Hotelu
+
+Při vydání používej [rozložení Hotelu](docs/CML3.md#provozní-cesty-hotelu).
+Žádný aktivní bind, pracovní adresář ani soubor Compose nesmí záviset na
+incoming. Zachovej oba pojmenované svazky, ověř stav brány pracovníků a
+neměň PostgreSQL při výměně aplikačního kódu.
