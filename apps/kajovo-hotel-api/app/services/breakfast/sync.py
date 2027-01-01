@@ -22,7 +22,8 @@ from app.db.models import (
     BreakfastOrder,
     BreakfastStatus,
 )
-from app.services import better_hotel_mcp
+from app.security import hotel_library
+from app.services import better_hotel_mcp, hotel_read_window
 from app.services.better_hotel_notes import housekeep_note
 from app.services.breakfast.diets import ensure_diets, project_flags
 from app.time_utils import utc_now
@@ -243,7 +244,14 @@ class BetterHotelBreakfastClient:
         service_start: date,
         service_end: date,
     ) -> tuple[list[BetterHotelBreakfastAggregate], int, str]:
-        reservations = self.list_breakfast_reservations(service_start=service_start, service_end=service_end)
+        if hotel_library.production():
+            try:
+                with hotel_read_window.overview_session(component="breakfast", budget=95):
+                    reservations = self.list_breakfast_reservations(service_start=service_start, service_end=service_end)
+            except (better_hotel_mcp.BridgeError, TimeoutError) as error:
+                raise BetterHotelSyncError("Zdroj snídaní nebyl ověřen. Import se neprovedl.") from error
+        else:
+            reservations = self.list_breakfast_reservations(service_start=service_start, service_end=service_end)
         grouped: dict[tuple[date, str], dict[str, Any]] = {}
 
         for reservation in reservations:
@@ -449,16 +457,10 @@ def sync_breakfast_range(
                     BreakfastOrder.source_key.is_(None) | ~BreakfastOrder.source_key.startswith(MANUAL_PREFIX),
                 ).order_by(BreakfastOrder.id).with_for_update().execution_options(populate_existing=True)
             ).all()
-            preserved_by_source_key: dict[str, dict[str, Any]] = {}
-            preserved_by_legacy_room: dict[str, dict[str, Any]] = {}
-            for row in existing_rows:
-                preserved = {
-                    "status": row.status,
-                }
-                if row.source_key:
-                    preserved_by_source_key[row.source_key] = preserved
-                elif row.room_number not in preserved_by_legacy_room:
-                    preserved_by_legacy_room[row.room_number] = preserved
+            # A room number cannot identify a stay or prove that a historic order was imported.
+            # Roll back the range intact if an operator needs to reconcile the origin first.
+            if any(not (row.source_key or "").strip() for row in existing_rows):
+                raise BetterHotelSyncError(f"Neověřený původ objednávek pro {target_day.isoformat()}.")
             if target_day > today_local and existing_rows:
                 replaced_future_count += 1
 
@@ -468,15 +470,12 @@ def sync_breakfast_range(
             existing_by_key = {row.source_key: row for row in existing_rows if row.source_key}
             retained_ids: set[int] = set()
             for row in day_rows:
-                preserved = preserved_by_source_key.get(row.source_key)
-                if preserved is None:
-                    preserved = preserved_by_legacy_room.get(row.room_number, {})
                 existing = existing_by_key.get(row.source_key)
                 if existing is None:
                     existing = BreakfastOrder(
                         service_date=row.service_date,
                         source_key=row.source_key,
-                        status=str(preserved.get("status") or BreakfastStatus.PENDING.value),
+                        status=BreakfastStatus.PENDING.value,
                         note=row.housekeeping_note,
                     )
                     db.add(existing)
@@ -528,7 +527,7 @@ def sync_breakfast_range(
             )
         )
         db.commit()
-    except Exception:
+    except Exception as error:
         db.rollback()
         details = {
             "range_start": range_start.isoformat(),
@@ -538,7 +537,7 @@ def sync_breakfast_range(
             "imported_rows": 0,
             "replaced_future_count": 0,
             "reservations_count": reservations_count,
-            "errors": ["Transakce synchronizace byla vrácena zpět."],
+            "errors": [str(error) if isinstance(error, BetterHotelSyncError) else "Transakce synchronizace byla vrácena zpět."],
         }
         _persist_run_log(
             db,

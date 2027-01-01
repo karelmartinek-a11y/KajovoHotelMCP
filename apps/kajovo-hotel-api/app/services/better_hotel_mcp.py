@@ -105,6 +105,28 @@ def _load_token():
         return _cached[0]
 
 
+def token_version(token):
+    with _lock:
+        if token != _cached[0] or _cached[1] <= time.monotonic():
+            raise BridgeError("Platnost připojení vypršela.")
+        return _cached[2]
+
+
+def failure_kind(error):
+    if isinstance(error, BaseExceptionGroup):
+        kinds = {failure_kind(e) for e in error.exceptions}
+        return next(iter(kinds)) if len(kinds) == 1 else "multiple"
+    if isinstance(error, httpx.HTTPStatusError):
+        return "http_" + str(error.response.status_code)
+    if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+        return "timeout"
+    if isinstance(error, httpx.TransportError):
+        return "transport"
+    if isinstance(error, hotel_library.LibraryUnavailable):
+        return "library"
+    return "sdk"
+
+
 async def _call(name: str, arguments: dict, token: str):
     async with httpx.AsyncClient(headers={"Authorization": "Bearer " + token},
                                  timeout=httpx.Timeout(115, connect=10), trust_env=False) as client:
@@ -112,6 +134,10 @@ async def _call(name: str, arguments: dict, token: str):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 result = await session.call_tool(name, arguments)
+    return _validated(name, result)
+
+
+def _validated(name, result):
     if result.isError or not isinstance(result.structuredContent, dict):
         data = result.structuredContent if isinstance(result.structuredContent, dict) else {}
         error = data.get("error") or {}
@@ -176,11 +202,17 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
             args["cursor"] = query["cursor"]
     else:
         raise BridgeError("Nepodporovaná operace Hotelu.")
+    from app.services.hotel_read_window import active
+    window = active.get() if name == READ else None
     started = time.monotonic()
     attempts = []
     for index in range(2):
         stage = "credentials"
         try:
+            if window:
+                stage = "mcp"
+                window.remaining()
+                return _validated(READ, window.portal.call(window.page, args))
             token = _token()
             stage = "mcp"
             if index == 0:
@@ -196,12 +228,16 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
             if isinstance(exc, BridgeError):
                 attempt.update(code=exc.code, trace_id=exc.trace)
             else:
-                attempt["code"] = type(exc).__name__
+                attempt["code"] = failure_kind(exc)
             attempts.append(attempt)
             if (index == 0 and name == READ and elapsed <= 50
+                    and (window is None or window.deadline - time.monotonic() > 1)
                     and _transient_read(exc)):
                 time.sleep(0.25)
                 continue
+            logging.getLogger("kajovo.api").warning("hotel.page.failed", extra={"context": {
+                **attempt, "attempt_count": len(attempts), "component": "betterhotel",
+            }})
             if isinstance(exc, BridgeError):
                 exc.attempts = attempts
                 raise

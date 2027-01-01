@@ -336,7 +336,8 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 assert (await sdk.call_tool("housekeeping_board_list", {"day": DAY.isoformat()})).isError
                 second = await sdk.call_tool(
                     "breakfast_day_get",
-                    {"day": DAY.isoformat(), "after": day.structuredContent["next_after"]},
+                    {"day": DAY.isoformat(), "after": day.structuredContent["next_after"],
+                     "revision": day.structuredContent["revision"]},
                 )
                 assert [item["room_number"] for item in second.structuredContent["items"]] == [
                     "102"
@@ -628,6 +629,9 @@ def test_writes_reuse_native_actions_and_resume_only_the_original_receipt(
                 day=DAY.isoformat(),
             )
             assert reset["state"] == "completed" and reset["http_status"] == 204
+            assert (await sdk.call_tool("breakfast_day_get", {
+                "day": DAY.isoformat(), "revision": page["revision"], "after": page["next_after"],
+            })).isError
             assert (await run_tool("breakfast_order_get", order_id=order_id))["status"] == "pending"
             diet = await run_tool(
                 "breakfast_diet_set",
@@ -1462,12 +1466,17 @@ def test_complete_catalog_and_profile_boundaries(monkeypatch):
     }
     admin_tools = visible(["settings:read", "settings:write"], cml_subject="synthetic") - {"hotel_operation_get"}
     assert admin_tools == {
-        "hotel_smtp_get", "hotel_smtp_status", "hotel_smtp_sender_set", "hotel_smtp_test",
+        "hotel_smtp_get", "hotel_smtp_status", "hotel_smtp_sender_set", "hotel_smtp_configure", "hotel_smtp_test",
         "hotel_whatsapp_get", "hotel_whatsapp_preview", "hotel_whatsapp_set",
         "hotel_breakfast_sync_get", "hotel_breakfast_imports_list",
     }
     assert not admin_tools.intersection(member | oauth)
+    from app.security.hotel_oauth import OWNER
+    assert visible(["settings:read"], cml_subject=OWNER) - visible(["settings:read"], cml_subject="synthetic") == {
+        "hotel_process_log_get",
+    }
     assert declarations - member - admin_tools == {
+        "hotel_process_log_get",
         "reception_panel", "reception_service_context", "reception_contact",
         "reception_diet", "reception_receipt",
     }
@@ -1623,7 +1632,26 @@ def test_settings_are_confined_to_signed_cml_and_current_write_grant(hotel_mcp_a
             args = {"operation_id": str(uuid.uuid4()), "recipient": "isolated@example.invalid"}
             assert (await sdk.call_tool("hotel_smtp_test", args)).isError
             auth.claims["reauthUntil"] = int(time.time()) + 90
-            assert len((await sdk.list_tools()).tools) == 10
+            tools = (await sdk.list_tools()).tools
+            assert len(tools) == 11
+            assert (await sdk.call_tool("hotel_process_log_get", {})).isError
+            config = next(t for t in tools if t.name == "hotel_smtp_configure")
+            assert "password" not in str(config.inputSchema).lower() and "ctx" not in config.inputSchema["properties"]
+            connection = dict(operation_id=str(uuid.uuid4()), from_email="sender@example.invalid",
+                              host="smtp.example.invalid", username="test", port=587, use_tls=True, use_ssl=False)
+            denied = await sdk.call_tool(config.name, connection)
+            assert denied.structuredContent["state"] == "rejected"
+            connection["operation_id"] = str(uuid.uuid4())
+            private = {"hcasc.cz/smtpPassword": str(uuid.uuid4())}
+            for _ in range(2):
+                applied = await sdk.call_tool(config.name, connection, meta=private)
+                assert private["hcasc.cz/smtpPassword"] not in str(applied)
+                assert applied.structuredContent["state"] == "completed"
+            saved = (await sdk.call_tool("hotel_smtp_get", {})).structuredContent
+            assert saved["host"] == connection["host"] and saved["password_masked"] == "********"
+            other = dict(connection, operation_id=str(uuid.uuid4()), host="other.example.invalid")
+            assert (await sdk.call_tool(config.name, other)).structuredContent["state"] == "rejected"
+            assert (await sdk.call_tool(config.name, other, meta={"hcasc.cz/smtpPassword": 7})).isError
             for _ in range(2):
                 result = await sdk.call_tool("hotel_smtp_test", args)
                 assert result.structuredContent["state"] == "completed"

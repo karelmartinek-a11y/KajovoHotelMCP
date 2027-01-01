@@ -98,10 +98,8 @@ def _summary(row: dict) -> RoomSummary:
     )
 
 
-def _overview(db: Session, day: date) -> dict:
-    view = housekeeping.get_housekeeping_rooms(
-        day, include_options=True, include_blocks=True, db=db
-    )
+def _overview(db: Session, day: date, *, fresh=False) -> dict:
+    view = housekeeping.get_housekeeping_rooms(day, include_options=True, include_blocks=True, db=db, fresh=fresh)
     changes = {r.room_id: r for r in db.scalars(select(ReceptionRoomChange))}
     rows = []
     for room in view["rooms"]:
@@ -123,10 +121,11 @@ def list_rooms(
     after_room_id: str | None,
     limit: int,
     *,
+    fresh: bool = False,
     detailed: bool = False,
     number_contains: str | None = None,
 ) -> RoomPage | RoomBoard:
-    overview = _overview(db, day)
+    overview = _overview(db, day, fresh=fresh)
     rows = [
         room
         for room in overview["rooms"]

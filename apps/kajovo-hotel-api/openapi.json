@@ -7188,6 +7188,7 @@
     },
     "/api/v1/housekeeping/rooms": {
       "get": {
+        "description": "Always read live room statuses. Set fresh to also reload today's stays and blocks.",
         "operationId": "get_housekeeping_rooms_api_v1_housekeeping_rooms_get",
         "parameters": [
           {
@@ -7217,6 +7218,16 @@
             "schema": {
               "default": false,
               "title": "Include Blocks",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Fresh",
               "type": "boolean"
             }
           }

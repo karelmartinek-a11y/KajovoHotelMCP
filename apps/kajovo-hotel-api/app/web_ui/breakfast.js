@@ -53,6 +53,7 @@ function breakfastLighting(ctx){
    partial:t('Některá světla se nepodařilo ověřit.'),
    interrupted:t('Nastavení světel bylo přerušeno.'),
   }[result.status]??'';
+  if(result.status==='partial'&&Number.isInteger(result.unresolved)&&Number.isInteger(result.affected))status.textContent+=' ('+result.unresolved+' / '+result.affected+')';
   if(result.status==='pending')timer=setTimeout(read,1500);
   else if(result.active)timer=setTimeout(read,15000);
  };
@@ -141,11 +142,12 @@ export async function breakfastList(ctx){
  const identity=ctx.state.identity;
  const lighting=identity.breakfast_lighting_deferred?api('identity').catch(()=>null):null;
  let data=await api('api/v1/breakfast/daily-overview?service_date='+day);if(generation!==ctx.state.generation)return;
- let refreshing=false,revision=0;
+ let refreshing=false,revision=0,lastPaint=performance.now(),paintRevision=0;
  const pending=new Set(),recovering=new Set(),entries=new Map();
  const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||pending.size>recovering.size;
- const refresh=async()=>{
+ const refresh=async event=>{
   if(refreshing||busy())return;
+  if(['focus','pageshow','visibilitychange'].includes(event?.type)&&revision===paintRevision&&performance.now()-lastPaint<1200)return;
   refreshing=true;
   const before=revision,alert=main.querySelector('#status [role=alert]');
   try{
@@ -155,6 +157,7 @@ export async function breakfastList(ctx){
    main.querySelector('[data-breakfast-refresh-error]')?.remove();
    data=latest;
    renderOrders();
+   lastPaint=performance.now();paintRevision=revision;
   }catch(error){
    if(generation===ctx.state.generation&&!main.querySelector('[data-breakfast-refresh-error]')){
     const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');

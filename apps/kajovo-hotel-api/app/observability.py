@@ -5,6 +5,7 @@ import re
 import time
 import uuid
 from collections import OrderedDict
+from contextvars import ContextVar
 from threading import Lock
 from typing import Any
 
@@ -44,6 +45,32 @@ def external_event(level):
     return 'external.transport.failed' if level >= logging.ERROR else 'external.transport.warning' if level >= logging.WARNING else 'external.transport.event'
 
 
+transport_id = ContextVar("hotel_mcp_transport_id", default=None)
+_PHASES = {
+    "Error in SSE writer": "sse_write",
+    "Error processing JSON response": "json_response",
+    "No response message received before stream closed": "stream_closed",
+    "Error handling POST request": "post",
+    "SSE response error": "sse_response",
+    "Uncaught exception in notification handler": "notification",
+}
+
+
+def transport_failure(exc):
+    if isinstance(exc, BaseExceptionGroup):
+        types = {transport_failure(item) for item in exc.exceptions[:8]}
+        return next(iter(types)) if len(types) == 1 else "multiple"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, ConnectionError):
+        return "disconnected"
+    if isinstance(exc, (ValueError, TypeError)):
+        return "invalid_message"
+    if type(exc).__name__ in {"ClosedResourceError", "BrokenResourceError", "EndOfStream", "ClientDisconnect"}:
+        return "stream_closed"
+    return "unknown"
+
+
 class SafeTransportFilter(logging.Filter):
     """Drop SDK chatter and normalize failures before bounded repeat suppression."""
     def filter(self, record):
@@ -51,9 +78,15 @@ class SafeTransportFilter(logging.Filter):
             return True
         if record.levelno < logging.WARNING:
             return False
+        phase = _PHASES.get(record.msg, "transport") if isinstance(record.msg, str) else "transport"
+        if isinstance(record.msg, str) and record.msg.startswith("Received exception from stream:"):
+            phase = "receive"
+        failure = transport_failure(record.exc_info[1]) if record.exc_info else "unknown"
         record.msg, record.args = external_event(record.levelno), ()
         record.exc_info = record.exc_text = record.stack_info = None
-        record.context = {}
+        record.context = {"phase": phase, "code": failure}
+        if transport_id.get() and record.name.startswith("mcp.server."):
+            record.context["transport_id"] = transport_id.get()
         return True
 
 
@@ -68,9 +101,9 @@ class RepeatedErrorFilter(logging.Filter):
         if record.levelno < logging.WARNING:
             return True
         context = getattr(record, 'context', {})
-        if record.name == 'kajovo.api' and context.get('code') == 'http_502':
+        if context.get('transport_id') or (record.name == 'kajovo.api' and context.get('code') == 'http_502'):
             return True
-        key = (record.name, hashlib.sha256(str(record.msg).encode()).digest(), context.get('component'), context.get('code'))
+        key = (record.name, hashlib.sha256(str(record.msg).encode()).digest(), context.get('component'), context.get('code'), context.get('phase'))
         now = time.monotonic()
         with self.lock:
             prior, dropped = self.seen.pop(key, (0, 0))
@@ -106,8 +139,15 @@ class JsonFormatter(logging.Formatter):
         context = getattr(record, "context", None)
         if isinstance(context, dict) and not external_logger(record.name):
             payload.update(_log_value(context))
-        if external_logger(record.name) and isinstance(context, dict) and isinstance(context.get('suppressed_repeats'), int):
-            payload['suppressed_repeats'] = context['suppressed_repeats']
+        if external_logger(record.name) and isinstance(context, dict):
+            if context.get("phase") in (*_PHASES.values(), "receive", "transport"):
+                payload["phase"] = context["phase"]
+            if context.get("code") in ("timeout", "disconnected", "invalid_message", "stream_closed", "multiple", "unknown"):
+                payload["code"] = context["code"]
+            if re.fullmatch("[a-f0-9]{32}", str(context.get("transport_id"))):
+                payload["transport_id"] = context["transport_id"]
+            if isinstance(context.get("suppressed_repeats"), int):
+                payload["suppressed_repeats"] = context["suppressed_repeats"]
         encoded = json.dumps(payload, ensure_ascii=False)
         if len(encoded.encode()) > 4096:
             payload = {key: payload[key] for key in ('timestamp', 'level', 'message', 'component', 'request_id', 'code', 'retryable', 'suppressed_repeats') if key in payload}
@@ -144,6 +184,8 @@ def configure_logging() -> None:
 
 
 def _module_from_path(path: str) -> str:
+    if path.rstrip("/") == "/mcp":
+        return "mcp"
     if path.startswith("/api/v1/"):
         segments = path.split("/")
         if len(segments) > 3:
@@ -221,14 +263,19 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             if parsed is not None and not request.url.path.startswith(('/api/v1/admin/voice-', '/api/v1/chat')):
                 request_body = json.dumps(sanitize_for_audit(parsed), ensure_ascii=False)[:2000]
 
+        trace = {"transport_id": uuid.uuid4().hex} if module == "mcp" else {}
+        token = transport_id.set(trace.get("transport_id"))
         try:
             response = await call_next(request)
-        except Exception:
+        except Exception as error:
             logger.error('request.failed', extra={'context': {
+                **trace, 'phase': 'dispatch', 'failure': transport_failure(error),
                 'request_id': request_id, 'component': module, 'code': 'unhandled_request',
                 'latency_ms': round((time.perf_counter() - start) * 1000, 2),
             }})
             raise
+        finally:
+            transport_id.reset(token)
         latency_ms = round((time.perf_counter() - start) * 1000, 2)
         response.headers["x-request-id"] = request_id
 
@@ -243,7 +290,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                 if ref := getattr(request.state, 'hotel_operation_ref', None):
                     diagnostic['operation_ref'] = ref
             logger.warning('request.failed', extra={'context': {
-                **diagnostic,
+                **trace, **diagnostic,
                 'request_id': request_id, 'component': module, 'code': 'http_' + str(response.status_code),
                 'method': request.method, 'latency_ms': latency_ms,
             }})

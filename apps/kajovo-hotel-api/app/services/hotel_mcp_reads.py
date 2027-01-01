@@ -1,5 +1,6 @@
 """Small read models for the Hotel MCP, backed by the business APIs."""
 
+import hashlib
 import json
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
@@ -19,6 +20,7 @@ from app.api.schemas import (
 )
 from app.db.models import (
     BreakfastOrder,
+    ReservationBreakfastDiet,
     BreakfastStatus,
     Issue,
     IssuePriority,
@@ -43,6 +45,7 @@ class BreakfastItem(BaseModel):
 
 
 class BreakfastDay(BaseModel):
+    revision: str
     summary: BreakfastDailySummary
     served_guests: int
     remaining_guests: int
@@ -68,9 +71,30 @@ class BreakfastServicePage(BreakfastDay):
 
 
 def breakfast_day(
-    db: Session, day: date, after: int, limit: int, *, detailed: bool = False,
+    db: Session, day: date, after: int, limit: int, *, detailed: bool = False, revision: str | None = None,
 ) -> BreakfastDay:
+    # Each SDK read gets its own Session. Never change isolation on a transaction already in use.
+    if db.get_bind().dialect.name == "postgresql" and not db.in_transaction():
+        db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     summary, served, remaining = breakfast.daily_totals(day, db)
+    versions = db.execute(select(
+        BreakfastOrder.id, BreakfastOrder.updated_at, BreakfastOrder.status,
+        BreakfastOrder.guest_count, BreakfastOrder.room_number, BreakfastOrder.source_key,
+    ).where(BreakfastOrder.service_date == day, BreakfastOrder.guest_count > 0).order_by(BreakfastOrder.id)).all()
+    digest = hashlib.sha256(summary.model_dump_json().encode())
+    for item in versions:
+        digest.update(json.dumps(tuple(item), default=str).encode())
+    if detailed:
+        ids = {key for item in versions for key in breakfast.reservation_ids(item.source_key, day)}
+        if ids:
+            for diet in db.execute(select(
+                ReservationBreakfastDiet.reservation_id, ReservationBreakfastDiet.version,
+                ReservationBreakfastDiet.updated_at,
+            ).where(ReservationBreakfastDiet.reservation_id.in_(ids)).order_by(ReservationBreakfastDiet.reservation_id)):
+                digest.update(json.dumps(tuple(diet), default=str).encode())
+    current = digest.hexdigest()
+    if revision is not None and revision != current:
+        raise HTTPException(409, "Snídaně se změnily. Načti znovu první stránku.")
     columns = (BreakfastOrder,) if detailed else (
         BreakfastOrder.id, BreakfastOrder.room_number, BreakfastOrder.guest_count, BreakfastOrder.status,
     )
@@ -79,7 +103,7 @@ def breakfast_day(
     ).order_by(BreakfastOrder.id).limit(limit + 1)
     rows = list(db.scalars(query) if detailed else db.execute(query))
     page = rows[:limit]
-    totals = dict(summary=summary, served_guests=served, remaining_guests=remaining,
+    totals = dict(revision=current, summary=summary, served_guests=served, remaining_guests=remaining,
                   next_after=page[-1].id if len(rows) > limit else None)
     if detailed:
         breakfast.enrich_orders(db, page)
@@ -118,6 +142,11 @@ def _order_detail(order: BreakfastOrder, include_reservations: bool) -> Breakfas
             else None
         ),
     )
+
+
+class ProcessLog(BaseModel):
+    href: str
+    media_type: Literal["text/html"] = "text/html"
 
 
 class FileLink(BaseModel):

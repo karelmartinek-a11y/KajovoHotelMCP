@@ -1,0 +1,140 @@
+"""One bounded SDK session for the independent pages of one room overview."""
+import asyncio
+import logging
+from concurrent.futures import Future
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from threading import Lock
+from time import monotonic
+
+import httpx
+from anyio.from_thread import start_blocking_portal
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from app.services import better_hotel_mcp as bridge
+
+log = logging.getLogger("kajovo.api")
+BUDGET = 25
+MAX_AGE = 45
+
+
+@dataclass
+class Window:
+    portal: object
+    session: ClientSession
+    deadline: float
+    version: int
+    pages: int = 0
+    source: str = "live"
+
+    def remaining(self):
+        left = self.deadline - monotonic()
+        if left <= 0:
+            raise TimeoutError
+        return left
+
+    async def initialize(self):
+        async with asyncio.timeout(self.remaining()):
+            await self.session.initialize()
+            # ClientSession otherwise rediscovers the same schema for every concurrent first page.
+            await self.session.list_tools()
+
+    async def page(self, args):
+        self.pages += 1
+        async with asyncio.timeout(self.remaining()):
+            return await self.session.call_tool(bridge.READ, args)
+
+
+active: ContextVar[Window | None] = ContextVar("hotel_read_window", default=None)
+
+
+@contextmanager
+def overview_session(*, component="housekeeping", budget=BUDGET):
+    """Never share a bearer, task group or transport across two overview requests."""
+    start = monotonic()
+    stack = ExitStack()
+    window = None
+    outcome = "error"
+    try:
+        try:
+            token = bridge._token()
+            version = bridge.token_version(token)
+            portal = stack.enter_context(start_blocking_portal(name="hotel-overview"))
+
+            def enter(cm):
+                return stack.enter_context(portal.wrap_async_context_manager(cm))
+
+            http = enter(httpx.AsyncClient(headers={"Authorization": "Bearer " + token},
+                                           timeout=httpx.Timeout(budget, connect=5), trust_env=False))
+            read, write, _ = enter(streamable_http_client(bridge.ENDPOINT, http_client=http))
+            window = Window(portal, enter(ClientSession(read, write)), start + budget, version)
+            portal.call(window.initialize)
+        except Exception as error:
+            log.warning("hotel.overview.connect", extra={"context": {"code": bridge.failure_kind(error)}})
+            raise bridge.BridgeError("Spojení s KájovoBetterHotelMCP selhalo.") from None
+        marker = active.set(window)
+        try:
+            yield window
+            outcome = "ok"
+        finally:
+            active.reset(marker)
+    finally:
+        try:
+            stack.close()
+        except Exception as error:
+            log.warning("hotel.overview.close", extra={"context": {"code": bridge.failure_kind(error)}})
+        log.info("hotel.overview.read", extra={"context": {
+            "component": component, "code": outcome,
+            "elapsed_ms": round((monotonic() - start) * 1000),
+            "pages": window.pages if window else 0, "inputs": window.source if window else "none",
+        }})
+
+
+class DayInputs:
+    """A single property's stays and blocks. Never room states, access or DB decorations."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.pending = {}
+        self.last = None
+
+    def read(self, window, day, loader, *, fresh):
+        window.remaining()
+        key = (window.version, day)
+        start = monotonic()
+        with self.lock:
+            flight = self.pending.get(key)
+            cached = self.last
+            if flight is None:
+                if not fresh and cached and cached[0] == key and start - cached[1] < MAX_AGE:
+                    window.source = "recent"
+                    return deepcopy(cached[2])
+                self.pending[key] = owner = Future()
+        if flight is not None:
+            window.source = "joined"
+            return deepcopy(flight.result(timeout=window.remaining()))
+        try:
+            stamp = datetime.now(timezone.utc)
+            value = (stamp, *loader())
+            window.remaining()
+            with self.lock:
+                if self.last is None or start >= self.last[1]:
+                    self.last = (key, start, deepcopy(value))
+            owner.set_result(value)
+            return value
+        except BaseException as error:
+            with self.lock:
+                if self.last and self.last[0] == key:
+                    self.last = None
+            owner.set_exception(error)
+            raise
+        finally:
+            with self.lock:
+                del self.pending[key]
+
+
+day_inputs = DayInputs()

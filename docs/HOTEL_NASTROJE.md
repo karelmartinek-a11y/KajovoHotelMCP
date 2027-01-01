@@ -1,6 +1,6 @@
 # Přehled nástrojů KájovoHotelu
 
-Celkem 70 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
+Celkem 72 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
 
 Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a volby poskytuje `tools/list` v aktuální relaci. Datum má tvar `YYYY-MM-DD`. Každý nový zápis má vlastní UUIDv4. Při ztrátě odpovědi čti původní účtenku.
 
@@ -13,12 +13,14 @@ Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a vol
 | `hotel_locale_get` | čtení | — | Zjisti uložený jazyk vlastního členského profilu v CML. |
 | `hotel_operation_get` | čtení | `operation_id` | Ověř účtenku vlastního zápisu. Nejistý účinek neopakuj pod novým ID. |
 | `hotel_overview_get` | čtení | — | Přehled podle práv. Snídaně dnes a zítra v Praze, otevřené závady, nové ztráty i nálezy a zásoby po jednotkách. Nedostupné karty uvádí unavailable. |
+| `hotel_process_log_get` | čtení | — | Otevři chráněný provozní protokol Hotelu ve vlastnickém CML. Volitelné ref omezí zobrazení na korelaci požadavku. Protokol ověřuje CML při otevření. |
 | `hotel_smtp_get` | čtení | — | Nastavení CML. Načti cílové připojení SMTP bez hesla. |
 | `hotel_smtp_status` | čtení | — | Nastavení CML. Načti dostupnost a poslední výsledek SMTP bez surového textu chyby poskytovatele. |
 | `hotel_whatsapp_get` | čtení | — | Nastavení CML. Načti čas, příjemce, revizi a stav posledního souhrnu snídaní. |
 | `hotel_whatsapp_preview` | čtení | — | Nastavení CML. Ověř v BetterHotelu náhled zítřejšího souhrnu bez odeslání. |
 | `hotel_locale_set` | zápis | `operation_id`, `locale` | Ulož jazyk vlastního členského profilu v CML. Výsledek ověř přes hotel_locale_get. |
-| `hotel_smtp_sender_set` | zápis | `operation_id`, `from_email` | Nastavení CML. Změň odesílatele uloženého SMTP. Nové spojení a heslo zadej v chráněném formuláři Nastavení Hotelu. |
+| `hotel_smtp_configure` | zápis | `operation_id`, `from_email`, `host`, `port`, `username`, `use_tls`, `use_ssl` | Nastavení CML. Ulož kompletní připojení SMTP. Nové heslo vkládá výhradně chráněný klient mimo chat. Pro jiný server, účet nebo zabezpečení je povinné. Použij nové ID i při pouhé výměně hesla. |
+| `hotel_smtp_sender_set` | zápis | `operation_id`, `from_email` | Nastavení CML. Změň odesílatele uloženého SMTP. Pro celé připojení použij hotel_smtp_configure. |
 | `hotel_smtp_test` | zápis | `operation_id`, `recipient` | Nastavení CML. Odešli skutečný zkušební e-mail. Přijetí serverem nepotvrzuje doručení. |
 | `hotel_whatsapp_set` | zápis | `operation_id`, `schedule` | Nastavení CML. Ulož rozvrh a příjemce denního WhatsAppu s aktuální revizí. Zapnutí povolí následné automatické zprávy. |
 
@@ -26,9 +28,9 @@ Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a vol
 
 | Nástroj | Režim | Povinné vstupy | Použití |
 |---|---|---|---|
-| `housekeeping_board_list` | čtení | `day` | Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Bez hostů použij housekeeping_rooms_list. |
+| `housekeeping_board_list` | čtení | `day` | Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. Bez hostů použij housekeeping_rooms_list. |
 | `housekeeping_room_get` | čtení | `day`, `room_id` | Přečti stav a blokace pokoje. include_reservations přidá podklady k pobytům. |
-| `housekeeping_rooms_list` | čtení | `day` | Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id. |
+| `housekeeping_rooms_list` | čtení | `day` | Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. |
 | `housekeeping_amenity_set` | zápis | `operation_id`, `day`, `room_id`, `reservation_id`, `kind`, `action`, `version` | Přidej, označ nebo odeber ruční ikonu psa či postýlky. state patří k set_state. |
 | `housekeeping_requirement_confirm` | zápis | `operation_id`, `day`, `room_id`, `reservation_id`, `kind`, `quantity`, `version` | Potvrď připravenou postýlku nebo psy u konkrétní rezervace a verze. |
 | `housekeeping_room_status_set` | zápis | `operation_id`, `day`, `room_id`, `status`, `expected_status` | Změň stav úklidu pokoje. Použij aktuální housekeeping_status_key. |
@@ -38,10 +40,10 @@ Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a vol
 | Nástroj | Režim | Povinné vstupy | Použití |
 |---|---|---|---|
 | `breakfast_daily_export` | čtení | `day` | Vrať odkaz na aktuální denní PDF snídaní v přihlášeném CML. |
-| `breakfast_day_get` | čtení | `day` | Přečti vydané a zbývající porce za celý den a stránku objednávek. Pokračuj pomocí next_after. |
+| `breakfast_day_get` | čtení | `day` | Přečti vydané a zbývající porce za celý den a stránku objednávek. Pokračuj pomocí next_after a revision. Při změně revize začni znovu. |
 | `breakfast_lighting_get` | čtení | — | Zjisti stav světel snídaní v KájovoSmart a aktuální revision pro změnu. Jen podepsané CML. |
 | `breakfast_order_get` | čtení | `order_id` | Přečti snídani a updated_at. include_reservations přidá pobyty, hosty, zemi a diety včetně verzí. |
-| `breakfast_service_list` | čtení | `day` | Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after. Pro součty bez osobních údajů použij breakfast_day_get. |
+| `breakfast_service_list` | čtení | `day` | Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after a revision. Při změně revize začni znovu. Pro součty bez osobních údajů použij breakfast_day_get. |
 | `breakfast_diet_set` | zápis | `operation_id`, `order_id`, `reservation_id`, `version`, `kind`, `enabled` | Nastav dietu ověřené rezervace. Její ID a verzi zjisti v detailu objednávky. |
 | `breakfast_lighting_set` | zápis | `operation_id`, `change` | Nastav fyzická světla snídaní podle active a poslední revision. Jen podepsané CML. Stav příkazu je v lighting.status. Při nejistotě čti účtenku a stav světel. |
 | `breakfast_order_create` | zápis | `operation_id`, `day`, `room_number`, `guest_name`, `guest_count` | Založ ruční objednávku snídaně pro den a pokoj. |

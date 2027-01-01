@@ -15,7 +15,8 @@ from zoneinfo import ZoneInfo
 import pycountry
 
 from app.config import Settings
-from app.services import better_hotel_mcp
+from app.security import hotel_library
+from app.services import better_hotel_mcp, hotel_read_window
 from app.services.better_hotel_notes import housekeep_note
 from app.services.housekeeping_reservations import reservation_details
 
@@ -173,6 +174,27 @@ _snapshot_lock = Lock()
 _snapshot: _DisplaySnapshot | None = None
 
 
+def _submit(fn, *args, **kwargs):
+    # Only propagate the operation-scoped transport, never a user's identity.
+    window = hotel_read_window.active.get()
+
+    def run():
+        marker = hotel_read_window.active.set(window)
+        try:
+            if window:
+                window.remaining()
+            return fn(*args, **kwargs)
+        finally:
+            hotel_read_window.active.reset(marker)
+
+    return _reads.submit(run)
+
+
+def _wait(future):
+    window = hotel_read_window.active.get()
+    return future.result(timeout=window.remaining() if window else None)
+
+
 class BetterHotelHousekeepingClient:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -249,7 +271,7 @@ class BetterHotelHousekeepingClient:
         if not expected_name:
             raise BetterHotelHousekeepingError("Neznámý cílový stav pokoje.")
         # No write is issued until both independent checks succeed.
-        before = _reads.submit(self.list_current_rooms)
+        before = _submit(self.list_current_rooms)
         statuses = self.list_room_statuses()
         matches = [item for item in statuses if str(item.get("name") or "").strip() == expected_name]
         if len(matches) != 1:
@@ -305,10 +327,10 @@ class BetterHotelHousekeepingClient:
         filters = [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]
         # All independent filters start together. Keep the original merge order even
         # when later queries finish first. Each cursor still depends on its page.
-        batches = [(state, _reads.submit(self.list_reservations, day, range_type=kind, state=state))
+        batches = [(state, _submit(self.list_reservations, day, range_type=kind, state=state))
                    for kind, state in filters]
         for state, batch in batches:
-            for item in batch.result():
+            for item in _wait(batch):
                 if (not include_options and _is_option(item)) or (state == "waiting" and not _is_option(item)) or not item.get("id"):
                     continue
                 if str(item.get("arrival", "")) <= day.isoformat() <= str(item.get("departure", "")):
@@ -372,17 +394,44 @@ class BetterHotelHousekeepingClient:
                         "housekeeping_status_is_current": True, "rooms": [updated]}
         return self.build_overview(day, include_options=options, include_blocks=blocks, verified_room=room)
 
-    def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False, verified_room: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _inputs(self, day, today, options, blocks):
+        block_read = _submit(self.blocks_for_day, day) if blocks else None
+        selected = self.reservations_for_day(day, include_options=True) if options else self.reservations_for_day(day)
+        current = ([item for item in selected if not _is_option(item)]
+                   if day == today else self.reservations_for_day(today))
+        self._apply_tag_colors(selected)
+        return selected, current, _wait(block_read) if block_read else []
+
+    def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False,
+                       verified_room: dict[str, Any] | None = None, fresh: bool = False) -> dict[str, Any]:
         global _snapshot
         started = monotonic()
         today = current_hotel_date()
-        room_read = _reads.submit(self.list_current_rooms) if verified_room is None else None
-        block_read = _reads.submit(self.blocks_for_day, service_date) if include_blocks else None
-        selected = self.reservations_for_day(service_date, include_options=True) if include_options else self.reservations_for_day(service_date)
-        current_rooms = room_read.result() if room_read else [verified_room]
-        blocks = block_read.result() if block_read else []
-        current = [item for item in selected if not _is_option(item)] if service_date == today else self.reservations_for_day(today)
-        self._apply_tag_colors(selected)
+        stamp = datetime.now(timezone.utc)
+
+        def inputs():
+            return self._inputs(service_date, today, include_options, include_blocks)
+
+        if hotel_library.production() and verified_room is None:
+            try:
+                with hotel_read_window.overview_session() as window:
+                    room_read = _submit(self.list_current_rooms)
+                    if service_date == today and include_options and include_blocks:
+                        stamp, selected, current, blocks = hotel_read_window.day_inputs.read(
+                            window, today, inputs, fresh=fresh,
+                        )
+                    else:
+                        selected, current, blocks = inputs()
+                    current_rooms = room_read.result(timeout=window.remaining())
+                    window.remaining()
+                    if current_hotel_date() != today:
+                        raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
+            except (better_hotel_mcp.BridgeError, TimeoutError) as error:
+                raise BetterHotelHousekeepingError("Přehled pokojů nelze ověřit. Obnovte přehled.") from error
+        else:
+            room_read = _submit(self.list_current_rooms) if verified_room is None else None
+            selected, current, blocks = inputs()
+            current_rooms = room_read.result() if room_read else [verified_room]
 
         def group_by_room(items):
             grouped = defaultdict(list)
@@ -459,6 +508,6 @@ class BetterHotelHousekeepingClient:
             "date": service_date,
             "housekeeping_status_is_current": True,
             "occupancy_date": today,
-            "loaded_at": datetime.now(timezone.utc),
+            "loaded_at": stamp,
             "rooms": output_rooms,
         }

@@ -39,7 +39,8 @@ Aktivní sekci obsluhuje [app.js](../apps/kajovo-hotel-api/app/web_ui/app.js).
 | Obnova po přerušení | Zjistit výsledek původní operace a znovu načíst záznam. | `hotel_operation_get`, následně konkrétní čtení. Vejce a recepce mají zvláštní účtenky. |
 | KájovoRecepce · samostatný konzument | Aktuálně přítomní hosté, zítřejší snídaně, nové nekontaktované nálezy, pokus o kontakt, dieta hosta, ověření pobytu pro zprávu pokojské. | Strojový profil používá `reception_panel` pro každou část zvlášť, `reception_contact`, `reception_diet`, `reception_receipt`, `reception_service_context`. Zprávu vlastní CML. Samotné zaznamenání kontaktu nikomu zprávu neposílá. |
 | Nastavení Hotelu v podepsaném CML | Parametry a průběh synchronizace, poslední importy, denní souhrn, příjemci a čas, náhled zítřka. | `hotel_breakfast_sync_get`, `hotel_breakfast_imports_list`, `hotel_whatsapp_get`, `hotel_whatsapp_preview`, `hotel_whatsapp_set`. |
-| Pošta Hotelu v podepsaném CML | Konfigurace bez hesla, stav, odesílatel a zkušební e-mail. | `hotel_smtp_get`, `hotel_smtp_status`, `hotel_smtp_sender_set`, `hotel_smtp_test`. Nové připojení a výměna přihlašovacích údajů zůstávají v chráněném formuláři. |
+| Pošta Hotelu v podepsaném CML | Čtení bez hesla, nastavení serveru, portu, účtu, TLS, SSL, hesla, odesílatele a zkušební e-mail. | `hotel_smtp_get`, `hotel_smtp_status`, `hotel_smtp_sender_set`, `hotel_smtp_test`, `hotel_smtp_configure`. Heslo vkládá chráněný klient podle kontraktu SDK. |
+| Vlastnický protokol a kontrola klienta | Otevření Logging, volitelný filtr korelace, zobrazení dostupných nástrojů a kontrola provozních čtení. | `hotel_process_log_get` vrátí odkaz do přihlášeného CML. CML ověřuje vlastníka při každém otevření. Katalog poskytuje přímo `tools/list`, čtení volají `housekeeping_board_list` a `breakfast_service_list`. |
 
 ### Hranice odpovědnosti
 

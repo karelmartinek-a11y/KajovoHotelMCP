@@ -27,7 +27,11 @@ def _run_check(name: str, command: list[str]) -> CheckResult:
     started_at = _utc_now_iso()
     print(f"CHECK: {name}", flush=True)
     try:
-        completed = subprocess.run(command, check=False)
+        # Playwright supplies FORCE_COLOR to its child web servers.
+        env = os.environ.copy()
+        if name == "browser-baseline":
+            env.pop("NO_COLOR", None)
+        completed = subprocess.run(command, check=False, env=env)
         return_code = completed.returncode
     except OSError:
         print(f"FAIL: {name} could not start", flush=True)
@@ -73,7 +77,7 @@ def check_plan() -> list[tuple[str, list[str]]]:
         ("legacy-worker-retirement", ["node", "--test", "infra/cml-web-retirement/service-worker.test.mjs"]),
         ("python-lint", _python_command("-m", "ruff", "check", "--config", "apps/kajovo-hotel-api/pyproject.toml", "--select", "E,F", "--ignore", "E501", "apps/kajovo-hotel-api/app", "apps/kajovo-hotel-api/tests", "scripts/release_gate.py", "scripts/github_deploy_via_ssh.py", "scripts/select_deploy_scope.py", "scripts/check_postgres_deploy_version.py", "scripts/tests/test_release_gate.py", "scripts/check_voice_core_boundaries.py", "scripts/verify_voice_core_copy_out.py", "scripts/verify_dagmar_copy_out.py", "scripts/verify_dagmar_recovery.py", "scripts/verify_voice_core_proxy.py", "scripts/voice_core_live_smoke.py", "scripts/verify_voice_memory_postgres.py", "scripts/protected_runtime_snapshot.py", "scripts/verify_deploy_snapshot.py")),
         ("native-web-syntax", ["node", "scripts/check_cml_web_ui.mjs"]),
-        ("native-web-tests", ["node", "--test", "apps/kajovo-hotel-api/tests/web/time.test.mjs"]),
+        ("native-web-tests", ["node", "--test", "apps/kajovo-hotel-api/tests/web/time.test.mjs", "apps/kajovo-hotel-api/tests/web/mcp-catalog.test.mjs"]),
         ("breakfast-whatsapp-browser", ["node", "apps/kajovo-hotel-api/tests/web/breakfast-whatsapp.browser.mjs"]),
         ("lost-found-whatsapp-browser", ["node", "apps/kajovo-hotel-api/tests/web/lost-found.browser.mjs"]),
         ("egg-orders-browser", ["node", "apps/kajovo-hotel-api/tests/web/egg-orders.browser.mjs"]),

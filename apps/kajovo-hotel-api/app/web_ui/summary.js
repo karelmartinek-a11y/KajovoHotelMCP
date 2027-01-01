@@ -1,5 +1,6 @@
 import {t,locale} from './i18n.js';
 import {api} from './api.js';
+import {catalogButton} from './mcp-catalog.js';
 import {warehouses,warehousePermission} from './warehouse-selection.js';
 import {el,icon,button,panel,notice} from './ui.js';
 const agendas=[['rooms',t('Pokoje a úklid'),'housekeeping',t('Stavy pokojů, pobyty a požadavky')],['breakfast',t('Snídaně'),'breakfast',t('Počty, diety a výdej')],['lostfound',t('Ztráty a nálezy'),'lostfound',t('Evidence nálezů a ztrát')],['issues',t('Závady'),'issue',t('Opravy a průběh řešení')],...warehouses.map(warehouse=>[warehouse.view,t(warehouse.title),'inventory',t('Zásoby a skladové pohyby')])];
@@ -35,6 +36,6 @@ export async function overview(ctx){
    if(generation===ctx.state.generation)cards.replaceChildren(notice(t('Údaje nejsou dostupné.'),'warning'));
   }finally{loading=false;cards.removeAttribute('aria-busy');}
  };
- main.append(cards,panel(t('Provozní agendy'),[agendaCards(ctx),available.length?button([icon('refresh'),t('Obnovit')],refresh):null],'hotel'));
+ main.append(cards,panel(t('Provozní agendy'),[agendaCards(ctx),available.length?button([icon('refresh'),t('Obnovit')],refresh):null,catalogButton()],'hotel'));
  await refresh();
 }

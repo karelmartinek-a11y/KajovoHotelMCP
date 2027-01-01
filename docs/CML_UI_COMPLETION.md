@@ -210,3 +210,7 @@ CI bez této cesty ověřuje nativní obsah; ikony dokládá samostatný místn�
 `pnpm --dir apps/kajovo-hotel-web test:cml-rooms` zahrnuje `operation-position.browser.mjs` i ověření výdeje a vrácení. Se sdílenou knihovnou CML měří souřadnice okna, seznamu a konkrétní položky uprostřed syntetických dat. Součástí je všech osm stavů, potvrzení požadavku a tři diety. Ověření následným čtením zůstává oddělené od zápisu. Opožděný přehled nesmí přepsat mezitím provedenou změnu. Karty přehledu čte podepsaný GET `api/overview`. Zjištění dostupnosti osvětlení při startu s `lighting=defer` proběhne až při otevření snídaní.
 
 Číslo pokoje v mobilní kartě snídaně otevře stejný detail jako tabulka. Návrat ze změny objednávky obnoví posun okna i tabulky pro stejnou roli a den. Při ztrátě potvrzení musí zůstat dostupná účtenka i obnova ostatních objednávek.
+
+### Ověření dostupnosti MCP v Přehledu
+
+Volba Nástroje MCP otevírá přihlášený katalog v dialogu Přehledu. Nová navigační cesta nevzniká. Přehled se načte bez dalšího volání MCP. Po rozbalení ověř počet, verzi a dostupnost obou čtení, poté měř každé zvlášť. Provozní obrazovky používají stejné zdroje, role a kontrolu změn. Obnovení seznamu snídaní potlačí prvotní shluk událostí okna do 1,2 s od načtení, pokud neproběhla úprava.

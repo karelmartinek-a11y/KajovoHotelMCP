@@ -83,10 +83,10 @@ async function rooms(){
  search.addEventListener('input',()=>{state.roomFilter=search.value;draw();});floor.querySelector('select').addEventListener('change',e=>{state.floor=e.target.value;draw();});draw();
  const legend=el('div',{class:'room-legend'},...[['status-clean',t('Uklizeno pro nájezd')],['status-stay_no_linen',t('Pobytové úklidy')],['status-dirty',t('Neuklizeno')]].map(([status,text])=>el('span',{class:status},el('span',{class:'room-legend-dot','aria-hidden':'true'}),text)),el('span',{},icon('bed'),t('Obsazenost se liší od stavu úklidu')));
  let refreshing=false;
- const refresh=async()=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision,alert=main.querySelector('#status [role=alert]');try{const next=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();alert?.remove();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
+ const refresh=async(force=false)=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision,alert=main.querySelector('#status [role=alert]');try{const next=await api('api/v1/housekeeping/rooms'+roomQuery()+(force===true?'&fresh=1':''));if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();alert?.remove();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
  const timer=setInterval(refresh,60000);addEventListener('focus',refresh);addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',refresh);
  state.cleanup.push(()=>{clearInterval(timer);removeEventListener('focus',refresh);removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',refresh);});
- main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)],refresh),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));
+ main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)],()=>refresh(true)),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));
 }
 function roomDetail(room,applyRoom){
  modal(t('Pokoj ')+room.room_number,close=>{
@@ -97,7 +97,7 @@ function roomDetail(room,applyRoom){
    if(result?.room_id!==room.room_id||result.housekeeping_status_key!==status)throw Error(t('Původní odpověď nepotvrzuje požadovaný stav pokoje.'));
    // PATCH already includes independent verification. A recovered receipt may be older.
    if(!content.nativeMutation.reading)return;
-   const overview=await read('api/v1/housekeeping/rooms'+query),actual=overview.rooms.find(r=>r.room_id===room.room_id);
+   const overview=await read('api/v1/housekeeping/rooms'+query+'&fresh=1'),actual=overview.rooms.find(r=>r.room_id===room.room_id);
    if(actual?.housekeeping_status_key!==status)throw Error(t('Aktuální stav pokoje se liší. Načtěte jej znovu před další změnou.'));
    Object.assign(result,actual);
   },done:result=>{close();applyRoom(result);}}),'cleaning-'+status);
@@ -117,7 +117,7 @@ function roomDetail(room,applyRoom){
     path:'api/v1/housekeeping/reservations/'+encodeURIComponent(stay.reservation_id)+'/requirements/'+kind+'/confirm?room_id='+encodeURIComponent(room.room_id)+'&date='+selectedDate,
     body:{quantity,version},verify:async(result,{read})=>{
      if(result?.kind!==kind||result.active!==true||result.state!=='green'||result.version!==version+1)throw Error(t('Původní odpověď nepotvrzuje připravení požadavku.'));
-     const overview=await read('api/v1/housekeeping/rooms'+query),actualRoom=overview.rooms.find(row=>row.room_id===room.room_id),actualStay=actualRoom&&[...actualRoom.departures,...actualRoom.arrivals,...actualRoom.stays].find(row=>row.reservation_id===stay.reservation_id),actual=actualStay?.amenities.find(row=>row.kind===kind),actualQuantity=kind==='dog'?actualStay?.dog_count:actualStay?.cot_required===true?1:0;
+     const overview=await read('api/v1/housekeeping/rooms'+query+'&fresh=1'),actualRoom=overview.rooms.find(row=>row.room_id===room.room_id),actualStay=actualRoom&&[...actualRoom.departures,...actualRoom.arrivals,...actualRoom.stays].find(row=>row.reservation_id===stay.reservation_id),actual=actualStay?.amenities.find(row=>row.kind===kind),actualQuantity=kind==='dog'?actualStay?.dog_count:actualStay?.cot_required===true?1:0;
      if(actualQuantity!==quantity||actual?.active!==true||actual.state!=='green'||actual.version<result.version)throw Error(t('Následné načtení nepotvrdilo připravený požadavek tohoto pokoje, pobytu a dne. Obnovte přehled.'));
      verifiedRoom=actualRoom;
     },done:()=>{close();applyRoom(verifiedRoom);}

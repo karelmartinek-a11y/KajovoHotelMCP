@@ -38,11 +38,18 @@ def _client() -> BetterHotelHousekeepingClient:
 
 
 @router.get("/rooms", response_model=HousekeepingRoomsOverview)
-def get_housekeeping_rooms(service_date: date = Query(alias="date"), include_options: bool = False, include_blocks: bool = False, db: Session = Depends(get_db)) -> dict:
+def get_housekeeping_rooms(
+    service_date: date = Query(alias="date"),
+    include_options: bool = False,
+    include_blocks: bool = False,
+    db: Session = Depends(get_db),
+    fresh: bool = False,
+) -> dict:
+    """Always read live room statuses. Set fresh to also reload today's stays and blocks."""
     try:
         client = _client()
         if include_blocks:
-            overview = client.build_overview(service_date, include_options=include_options, include_blocks=True)
+            overview = client.build_overview(service_date, include_options=include_options, include_blocks=True, fresh=fresh)
         else:
             overview = client.build_overview(service_date, include_options=True) if include_options else client.build_overview(service_date)
         return enrich_overview(db, overview)

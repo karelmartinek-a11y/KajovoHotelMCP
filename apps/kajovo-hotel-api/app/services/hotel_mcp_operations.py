@@ -18,6 +18,8 @@ from app.security.rbac import parse_identity
 
 
 class LightingState(BaseModel):
+    affected: int | None = None
+    unresolved: int | None = None
     active: bool
     revision: int
     status: Literal["ready", "pending", "success", "partial", "interrupted"]

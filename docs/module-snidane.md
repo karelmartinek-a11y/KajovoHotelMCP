@@ -20,9 +20,8 @@ bílou (2700 K). Druhý stisk obnoví hodnoty podle scénářů platných práv�
 chvíli. Nastavené datum přehledu snídaní na osvětlení nemá vliv.
 
 KájovoSmart vlastní stav, plánování i povely. Hotel přistupuje přes samostatný
-grant pouze k nástroji `hotel_breakfast_lighting`. Produkční připojení se
-načítá z chráněného souboru `/app/data/credentials/breakfast-lighting.json`
-s endpointem a tokenem konkrétního grantu. Přihlášení a právo k modulu ověřuje
+grant pouze k nástroji `hotel_breakfast_lighting`. V produkci připojení vydává KájovoCML Secrets Library pro účel `lighting`.
+Chráněný soubor `/app/data/credentials/breakfast-lighting.json` slouží jen mimo produkci. Přihlášení a právo k modulu ověřuje
 CML. Po nejisté odpovědi web znovu přečte stav místo opakování povelu.
 
 Částečný výsledek jednotlivého světla nebrání dalšímu přepnutí. Tlačítko
@@ -47,4 +46,4 @@ Původní stav lze číst přes reception_receipt.
 
 ## Ochrana ručního záznamu
 
-Nové ruční objednávky mají jedinečný `source_key` s prefixem `manual:`. Import je nemaže ani nepřebírá. Náhled zítřka započítá platné ruční porce vedle dat poskytovatele. Starší řádky bez klíče nemají spolehlivý doklad původu a zůstávají ve starém párování. Import odmítne neúplný výsledek nebo cyklus kurzorů před nahrazením dat. Úprava čte verzi uzamčeného řádku, shodně pro UI a MCP.
+Nové ruční objednávky mají jedinečný `source_key` s prefixem `manual:`. Import je nemaže ani nepřebírá. Náhled zítřka započítá platné ruční porce vedle dat poskytovatele. Starší řádky bez klíče nemají spolehlivý doklad původu a zastaví nahrazení celého rozsahu před potvrzením transakce. Číslo pokoje samo nestačí k přiřazení výdeje jinému pobytu. Import odmítne neúplný výsledek nebo cyklus kurzorů před nahrazením dat. Úprava čte verzi uzamčeného řádku, shodně pro UI a MCP.

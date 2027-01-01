@@ -5,6 +5,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any, Literal, TypeVar, cast
+from uuid import UUID
 
 from anyio import from_thread
 from fastapi import HTTPException
@@ -18,7 +19,7 @@ from mcp.server.auth.routes import (
     create_protected_resource_routes,
 )
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
@@ -144,6 +145,7 @@ EGG_ORDER_SCOPE = f"inventory_{Warehouse.BREAKFAST}:write"
 EGG_TOOLS = {"inventory_egg_order_latest", "inventory_egg_order_status", "inventory_egg_order_submit"}
 
 TOOL_SCOPES = {
+    "hotel_process_log_get": SETTINGS_READ,
     "hotel_breakfast_sync_get": SETTINGS_READ,
     "hotel_breakfast_imports_list": SETTINGS_READ,
     "hotel_whatsapp_get": SETTINGS_READ,
@@ -152,6 +154,7 @@ TOOL_SCOPES = {
     "hotel_smtp_get": SETTINGS_READ,
     "hotel_smtp_status": SETTINGS_READ,
     "hotel_smtp_sender_set": SETTINGS_WRITE,
+    "hotel_smtp_configure": SETTINGS_WRITE,
     "hotel_smtp_test": SETTINGS_WRITE,
     "hotel_locale_get": LOCALE_WRITE,
     "hotel_locale_set": LOCALE_WRITE,
@@ -247,6 +250,8 @@ def _egg_scope(actor: Principal) -> str:
 
 
 def _available(name: str, actor: Principal) -> bool:
+    if name == "hotel_process_log_get":
+        return actor.cml_subject == OWNER and SETTINGS_READ in actor.permissions
     if name in EGG_TOOLS:
         return _egg_scope(actor) in actor.permissions
     if name == "hotel_overview_get":
@@ -557,6 +562,14 @@ class HotelMCP:
         """Only signed CML administration can obtain these non-OAuth grants."""
         base = "/api/v1/admin/settings/"
 
+        @self.server.tool(annotations=READ)
+        async def hotel_process_log_get(ref: UUID | None = None) -> reads.ProcessLog:
+            """Otevři chráněný provozní protokol Hotelu ve vlastnickém CML. Volitelné ref omezí zobrazení na korelaci požadavku. Protokol ověřuje CML při otevření."""
+            actor = principal.get()
+            if not actor or not _available("hotel_process_log_get", actor):
+                raise ToolError("hotel_scope_denied")
+            return reads.ProcessLog(href=reads.SECTION + "/process-log" + (f"?ref={ref}" if ref else ""))
+
         @self.server.tool(annotations=READ_EXTERNAL)
         async def hotel_breakfast_sync_get() -> BreakfastSyncSettingsRead:
             """Nastavení CML. Zjisti parametry plánovače, dostupnost spojení a výsledek synchronizace snídaní."""
@@ -627,7 +640,7 @@ class HotelMCP:
 
         @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
         async def hotel_smtp_sender_set(operation_id: UUID4, from_email: Guest) -> ops.OperationOut:
-            """Nastavení CML. Změň odesílatele uloženého SMTP. Nové spojení a heslo zadej v chráněném formuláři Nastavení Hotelu."""
+            """Nastavení CML. Změň odesílatele uloženého SMTP. Pro celé připojení použij hotel_smtp_configure."""
             def save(_request, db):
                 current = settings.get_smtp_settings(db)
                 if not current.password_masked:
@@ -646,6 +659,43 @@ class HotelMCP:
             return await run_in_threadpool(
                 self._write, operation_id, "hotel_smtp_sender_set", "PUT", base + "smtp",
                 {"from_email": from_email}, save, success_status=200,
+            )
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
+        async def hotel_smtp_configure(
+            ctx: Context, operation_id: UUID4, from_email: Guest, host: Guest, port: Annotated[int, Field(ge=1, le=65535)],
+            username: Guest, use_tls: bool, use_ssl: bool,
+        ) -> ops.OperationOut:
+            """Nastavení CML. Ulož kompletní připojení SMTP. Nové heslo vkládá výhradně chráněný klient mimo chat. Pro jiný server, účet nebo zabezpečení je povinné. Použij nové ID i při pouhé výměně hesla."""
+            meta = ctx.request_context.meta
+            secret = (meta.model_extra or {}).get("hcasc.cz/smtpPassword") if meta else None
+            if secret is not None and (not isinstance(secret, str) or not secret.strip() or len(secret) > 1024):
+                raise ToolError("hotel_smtp_private_input_invalid")
+            fields = dict(from_email=from_email, host=host.strip(), port=port, username=username.strip(),
+                          use_tls=use_tls, use_ssl=use_ssl)
+            try:
+                payload = SmtpSettingsUpsert(**fields, password=secret)
+            except ValueError:
+                raise ToolError("hotel_smtp_invalid") from None
+
+            def save(_request, db):
+                # The credential stays outside model arguments, operation fingerprints and receipts.
+                expected = payload.model_dump(exclude={"password"})
+                if not secret:
+                    prior = settings.get_smtp_settings(db)
+                    if not prior.password_masked or any(
+                        getattr(prior, key) != expected[key] for key in expected if key != "from_email"
+                    ):
+                        raise HTTPException(422, "Pro nový cíl použij chráněný vstup klienta.")
+                settings.put_smtp_settings(payload, db)
+                actual = settings.get_smtp_settings(db)
+                if not actual.password_masked or actual.model_dump(exclude={"password_masked"}) != expected:
+                    raise HTTPException(502, "Nastavení SMTP nebylo ověřeno.")
+                return {"message": "Nastavení SMTP bylo ověřeno."}
+
+            return await run_in_threadpool(
+                self._write, operation_id, "hotel_smtp_configure", "PUT", base + "smtp",
+                {**fields, "replace_credential": bool(secret)}, save, success_status=200,
             )
 
         @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
@@ -812,23 +862,23 @@ class HotelMCP:
 
         @self.server.tool(annotations=READ)
         async def breakfast_day_get(
-            day: date, after: After = 0, limit: PageSize = 10
+            day: date, after: After = 0, limit: PageSize = 10, revision: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
         ) -> reads.BreakfastDay:
-            """Přečti vydané a zbývající porce za celý den a stránku objednávek. Pokračuj pomocí next_after."""
+            """Přečti vydané a zbývající porce za celý den a stránku objednávek. Pokračuj pomocí next_after a revision. Při změně revize začni znovu."""
             return await run_in_threadpool(
                 self._read,
                 BREAKFAST_READ,
-                lambda db: reads.breakfast_day(db, day, after, limit),
+                lambda db: reads.breakfast_day(db, day, after, limit, revision=revision),
             )
 
         @self.server.tool(annotations=READ)
         async def breakfast_service_list(
-            day: date, after: After = 0, limit: PageSize = 10
+            day: date, after: After = 0, limit: PageSize = 10, revision: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
         ) -> reads.BreakfastServicePage:
-            """Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after. Pro součty bez osobních údajů použij breakfast_day_get."""
+            """Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after a revision. Při změně revize začni znovu. Pro součty bez osobních údajů použij breakfast_day_get."""
             return await run_in_threadpool(
                 self._read, BREAKFAST_READ,
-                lambda db: reads.breakfast_day(db, day, after, limit, detailed=True),
+                lambda db: reads.breakfast_day(db, day, after, limit, revision=revision, detailed=True),
             )
 
         @self.server.tool(annotations=READ)
@@ -959,12 +1009,13 @@ class HotelMCP:
             room_number: Room | None = None,
             after_room_id: Reservation | None = None,
             limit: PageSize = 10,
+            fresh: bool = False,
         ) -> rooms.RoomPage:
-            """Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id."""
+            """Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh."""
             return await run_in_threadpool(
                 self._read,
                 HOUSEKEEPING_READ,
-                lambda db: rooms.list_rooms(db, day, floor, room_number, after_room_id, limit),
+                lambda db: rooms.list_rooms(db, day, floor, room_number, after_room_id, limit, fresh=fresh),
             )
 
         @self.server.tool(annotations=READ_EXTERNAL)
@@ -974,12 +1025,13 @@ class HotelMCP:
             number_contains: Room | None = None,
             after_room_id: Reservation | None = None,
             limit: PageSize = 10,
+            fresh: bool = False,
         ) -> rooms.RoomBoard:
-            """Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Bez hostů použij housekeeping_rooms_list."""
+            """Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. Bez hostů použij housekeeping_rooms_list."""
             return await run_in_threadpool(
                 self._read, HOUSEKEEPING_READ,
                 lambda db: rooms.list_rooms(db, day, floor, None, after_room_id, limit,
-                                            detailed=True, number_contains=number_contains),
+                                            fresh=fresh, detailed=True, number_contains=number_contains),
             )
 
         @self.server.tool(annotations=READ_EXTERNAL)

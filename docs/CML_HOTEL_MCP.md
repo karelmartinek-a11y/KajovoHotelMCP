@@ -60,3 +60,17 @@ a obnovu starých operací Flow popisuje [kontrakt CML](HOTEL_CML_PRAVA.md).
 `housekeeping_board_list` a `breakfast_service_list` jsou výslovná čtení osobních údajů, nejvýše po 40 položkách. Pro počty a základní seznam používej úsporná čtení. Souhrn pokrývá celý den. Vždy načti další kurzor, dokud není prázdný. Při souběžné práci se obsah mezi stránkami může měnit.
 
 Nastavení vyžaduje podepsaný kontext vlastníka nebo samostatnou správu nastavení CML. Tato správa nepřebírá provozní moduly. Zápisy podléhají stejnému ověření jako web, příjemci testovacích zpráv musí být schváleni uživatelem. Nepředávej hesla do argumentů. Historie importů zahrnuje jen ověřené typy polí, bez textů poskytovatele. Ukončená operace není důkazem doručení zprávy. Přímý OAuth nedostává oprávnění správy ani světel.
+
+### Obnova přehledu a kontrola klienta
+
+Stav pokoje se při každém čtení načítá z BetterHotelu. Dnešní úplný přehled sdílí v rámci jedné verze připojení jen pobyty, číselník značek a blokace do 45 sekund od začátku čtení. `loaded_at` odpovídá začátku čtení podkladů. V UI použij Obnovit, v obou MCP seznamech pokojů `fresh=true` a v HTTP `GET /api/v1/housekeeping/rooms` parametr `fresh=1`. Zápisy používají přímé ověření. Rozpracované dotazy sdílejí jen odpovídající podklady. Neúspěšnou obnovu nenahrazuj posledním výsledkem.
+
+U `breakfast_day_get` a `breakfast_service_list` ulož první `revision` a předávej ji spolu s `after` do dalších stránek stejného nástroje. Při změně začni znovu. PostgreSQL poskytuje konzistentní snímek pro celé jednotlivé čtení. Před zápisem stále použij verzi konkrétní objednávky.
+
+V Přehledu otevři Nástroje MCP. Přihlášený webový klient provede inicializaci a celé `tools/list` v podepsané relaci. Lze vyhledat název, popis a vstupy. Tlačítka ověří oprávněné čtení dnešního přehledu pokojů a snídaní a ukážou čas bez zobrazení osobních údajů. `hotel_process_log_get` vrací vlastníkovi odkaz do CML, případně s referencí požadavku. Obsah zůstává chráněný v centrální službě.
+
+### Úplné nastavení SMTP
+
+`hotel_smtp_configure` vyžaduje podepsanou správu se zápisem. Zadej `operation_id`, `host`, `port`, `username`, `from_email`, `use_tls` a `use_ssl`. Při výměně hesla nebo změně cíle musí důvěryhodný klient vložit nové heslo z chráněného vstupu až při odeslání přes podepsané HTTPS, mimo model. V Python SDK volej `await session.call_tool("hotel_smtp_configure", fields, meta={"hcasc.cz/smtpPassword": private_input})`. Metadatům neposkytuje protokol vlastní šifrování. Použij jen přímého klienta bez protokolování těla, trasování hodnot nebo historie metadat. Pokud klient soukromý vstup nepodporuje, použij zabezpečený formulář CML. Nikdy nezadávej heslo do chatu.
+
+Při opakování původního pokusu neměň ID ani žádný vstup. Záměrně se neukládá hodnota ani otisk hesla. Pro další výměnu vygeneruj nové ID. Při nejistém výsledku ověř účtenku. Služba kontroluje verzi a obsah v Secrets Library i opětovné čtení polí. Odeslání testu je samostatný krok.

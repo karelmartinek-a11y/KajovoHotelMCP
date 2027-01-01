@@ -14,6 +14,13 @@ function resolvePlaywrightPublicDir(): string {
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/')) return 'vendor';
+        },
+      },
+    },
     emptyOutDir: !skipEmptyOutDir,
   },
   publicDir: command === 'build' ? resolvePlaywrightPublicDir() : 'public',

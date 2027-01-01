@@ -12,10 +12,10 @@ for(const engine of [chromium,webkit]){
    page.setDefaultTimeout(4000);
    page.on('pageerror',error=>console.error(error.message));
    const orders=Array.from({length:60},(_,id)=>({id,room_number:String(100+id),guest_count:2,status:'pending',updated_at:'v1',reservations:[]}));
-   const writes=[];
+   const writes=[];let loads=0;
    await page.route('https://hotel.example.test/**',async route=>{
     const req=route.request(),asset=new URL(req.url()).pathname.slice(prefix.length);
-    if(asset==='api/v1/breakfast/daily-overview')return route.fulfill({json:{orders,summary:{total_guests:120}}});
+    if(asset==='api/v1/breakfast/daily-overview'){loads++;return route.fulfill({json:{orders,summary:{total_guests:120}}});}
     if(asset==='api/v1/breakfast/35'){
      if(req.method()==='PUT'){
       const body=req.postDataJSON();
@@ -37,6 +37,9 @@ for(const engine of [chromium,webkit]){
    await page.goto('https://hotel.example.test'+prefix+'test.html');
    const row=page.locator(width<=640?'.breakfast-serving-tile':'tbody tr').nth(35);
    await row.evaluate(n=>n.scrollIntoView({block:'center'}));
+   await page.evaluate(()=>{dispatchEvent(new Event('focus'));dispatchEvent(new Event('pageshow'));});
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+   assert.equal(loads,1);
    const position=()=>row.evaluate(n=>[scrollY,n.closest('.table-scroll')?.scrollTop??0,n.getBoundingClientRect().top]);
    const start=await position();
    assert(start[0]+start[1]>500);

@@ -76,7 +76,11 @@ def read_result(result: CallToolResult) -> dict:
     if (type(body.get("active")) is not bool or type(body.get("revision")) is not int
             or body.get("status") not in {"ready", "pending", "success", "partial", "interrupted"}):
         raise ValueError("Invalid breakfast lighting status")
-    return {key: body[key] for key in ("active", "status", "revision")}
+    state = {key: body[key] for key in ("active", "status", "revision")}
+    if all(type(body.get(k)) is int for k in ("affected", "unresolved")):
+        if 0 <= body["unresolved"] <= body["affected"]:
+            state.update(affected=body["affected"], unresolved=body["unresolved"])
+    return state
 
 
 NOT_SENT = {

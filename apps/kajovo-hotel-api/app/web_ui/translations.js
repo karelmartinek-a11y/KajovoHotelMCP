@@ -1,5 +1,7 @@
 // Authored UI text only. User data, routes and backend values are never translated.
 export const translations={
+  "Načítání": ["Loading", "Завантаження", "ലോഡ് ചെയ്യുന്നു"],
+  "Nástroje MCP": ["MCP tools", "Інструменти MCP", "MCP ഉപകരണങ്ങൾ"],
   " · 0–2 roky: ": [" · 0–2 years: ", " · 0–2 роки: ", " · 0–2 വയസ്സ്: "],
   " · 3–17 let: ": [" · 3–17 years: ", " · 3–17 років: ", " · 3–17 വയസ്സ്: "],
   "Znovu nastavit světla": ["Reapply lighting", "Повторити налаштування освітлення", "വെളിച്ചം വീണ്ടും പ്രയോഗിക്കുക"],

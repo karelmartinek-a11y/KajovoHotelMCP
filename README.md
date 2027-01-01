@@ -69,3 +69,7 @@ GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/ka
 ## Provozní obrazovky a MCP
 
 Aktivní CML obsluhují soubory v `apps/kajovo-hotel-api/app/web_ui`. [Mapa funkcí](docs/HOTEL_PARITA.md) propojuje jednotlivé agendy s [katalogem MCP](docs/HOTEL_NASTROJE.md). Podepsaný přehled agreguje jen dostupné karty, při změně stavu se aktualizuje příslušný pokoj či snídaně. [Postup ověření](docs/CML_UI_COMPLETION.md) zahrnuje mobil, tablet i desktop.
+
+### Ověření pokojů a výdeje
+
+V Hotelu otevři Přehled a Nástroje MCP. Zobrazí se nabídka podepsané relace i volitelné měření pokojů a snídaní. [Kontrakt](docs/CML_HOTEL_MCP.md) popisuje živé stavy, ruční obnovu pobytů, konzistenci stránek výdeje a oddělení soukromého vstupu SMTP. [Mapa funkcí](docs/HOTEL_PARITA.md) uvádí přístup k protokolu CML a požadovaná oprávnění.

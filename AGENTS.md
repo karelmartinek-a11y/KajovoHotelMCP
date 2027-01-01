@@ -454,3 +454,7 @@ neměň PostgreSQL při výměně aplikačního kódu.
 ## Obnova provozních obrazovek a MCP
 
 Při změně pokojů či snídaní spusť test:cml-rooms v kajovo-hotel-web s dostupnou sdílenou knihovnou CML. Kontroluj polohu okna, vnitřního seznamu i záznamu v Chromium a WebKitu. Zachovej ruční zdroj objednávky při synchronizaci. Při změně přístupů otestuj odděleně nastavení, prověřený zápis, odebrání grantu, běžného člena a OAuth. Schémata lze sdílet, oprávnění a odpovědi se musí vyhodnotit pro konkrétní požadavek. Do historie importu přes MCP neposílej volné texty chyb.
+
+### Čtení BetterHotelu a ověření z klienta
+
+Dnešní úplný přehled sdílí nejvýše 45 sekund pouze podklady pobytů a blokací podle dne a verze připojení. Stav pokoje, oprávnění a místní požadavky vždy čti znovu. Ruční obnova načte i podklady. Používej jednu relaci SDK na přehled s rozpočtem 25 sekund a oddělenou relaci na import s rozpočtem 95 sekund. Při neověřeném zdroji starší snídaně nepřenášej výdej podle čísla pokoje. Ověř celý katalog přes podepsanou relaci, čtení obou přehledů, opakování a odmítnutí po změně grantu. Soukromá metadata SMTP nesmějí vstoupit do historie modelu, účtenek ani diagnostiky.

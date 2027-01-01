@@ -930,7 +930,7 @@ export const apiClient = {
   async confirmReservationRequirementApiV1HousekeepingReservationsReservationIdRequirementsKindConfirmPost(reservation_id: string, kind: ReservationAmenityKind, query: { "room_id": string; "date": string; }, body: ReservationRequirementConfirm): Promise<ReservationAmenityRead> {
     return request<ReservationAmenityRead>('POST', `/api/v1/housekeeping/reservations/${reservation_id}/requirements/${kind}/confirm`, query, body);
   },
-  async getHousekeepingRoomsApiV1HousekeepingRoomsGet(query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; }): Promise<HousekeepingRoomsOverview> {
+  async getHousekeepingRoomsApiV1HousekeepingRoomsGet(query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; "fresh"?: boolean; }): Promise<HousekeepingRoomsOverview> {
     return request<HousekeepingRoomsOverview>('GET', `/api/v1/housekeeping/rooms`, query, undefined);
   },
   async updateHousekeepingRoomStatusApiV1HousekeepingRoomsRoomIdPatch(room_id: string, query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; }, body: HousekeepingRoomStatusUpdate): Promise<HousekeepingRoomRead> {

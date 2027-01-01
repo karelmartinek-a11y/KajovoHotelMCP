@@ -265,10 +265,14 @@ html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
 .breakfast-orders .inline-progress { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; margin:0 }
 .breakfast-orders [aria-busy=true] button { cursor:progress; opacity:.65 }
 .breakfast-tile-header button.breakfast-tile-room{display:inline-block;min-height:0;min-width:0;padding:0;border:0;background:transparent;color:inherit;text-align:start;text-decoration:underline;text-underline-offset:2px}
+.mcp-tools{overflow-wrap:anywhere;max-height:42dvh;overflow:auto;margin-block:.6rem}
+.mcp-tools summary{cursor:pointer;padding:.6rem .25rem;font-weight:600}
+.mcp-tools code{white-space:normal}
+.mcp-tools details{padding:.2rem;border-bottom:1px solid currentColor}
 /* CML release */
 @media screen {
   html::after {
-    content: "KájovoHotel v.2027.01.01.09.19.beta";
+    content: "KájovoHotel v.2027.01.01.11.59.beta";
     position: fixed;
     right: max(5px, env(safe-area-inset-right, 0px));
     bottom: max(4px, env(safe-area-inset-bottom, 0px));

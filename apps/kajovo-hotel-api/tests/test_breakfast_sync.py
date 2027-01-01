@@ -276,7 +276,7 @@ def test_sync_preserves_matching_manual_state_but_removes_missing_rows(monkeypat
         assert orders["401"].status == "served"
 
 
-def test_sync_falls_back_to_room_number_for_legacy_rows_without_source_key(monkeypatch, tmp_path) -> None:
+def test_sync_preserves_unattributed_legacy_order_without_reassigning_served_status(monkeypatch, tmp_path) -> None:
     target_day = date(2026, 7, 1)
     engine = create_engine(f"sqlite:///{tmp_path / 'breakfast-sync-legacy-room.db'}")
     Base.metadata.create_all(bind=engine)
@@ -319,20 +319,17 @@ def test_sync_falls_back_to_room_number_for_legacy_rows_without_source_key(monke
         )
         db.commit()
 
-        sync_breakfast_range(
-            db,
-            settings=Settings(_env_file=None),
-            range_start=target_day,
-            range_end=target_day,
-            trigger="test",
-            note="Test synchronizace",
-        )
+        import pytest
 
+        with pytest.raises(breakfast_sync_service.BetterHotelSyncError, match="Neověřený původ"):
+            sync_breakfast_range(db, settings=Settings(_env_file=None), range_start=target_day,
+                                 range_end=target_day, trigger="test", note="Test synchronizace")
+        assert len(db.scalars(select(BreakfastOrder)).all()) == 1
         order = db.scalar(select(BreakfastOrder).where(BreakfastOrder.service_date == target_day))
         assert order is not None
         assert order.status == "served"
-        assert order.note is None
-        assert order.source_key == "2026-07-01|res-legacy"
+        assert order.note == "Legacy note" and order.diet_no_gluten
+        assert order.guest_name == "Legacy host" and order.source_key is None
 
 
 def test_repeated_cursor_and_incomplete_batches_fail_closed(monkeypatch):
