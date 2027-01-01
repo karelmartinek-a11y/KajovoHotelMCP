@@ -12,6 +12,7 @@ for(const engine of engines){
    const page=await browser.newPage({viewport:{width,height:780},locale:'cs-CZ'});
    page.setDefaultTimeout(4500);
    const errors=[],calls=[],events=[];
+   let dropReply=false,receiptId;
    page.on('pageerror',e=>errors.push(e.message));
    const profile={admin:true,roles:['admin'],active_role:'admin',permissions:['breakfast:read','breakfast:write','housekeeping:read','housekeeping:write']};
    const rooms=Array.from({length:96},(_,i)=>({room_id:'r'+i,room_number:String(400+i),floor:'4',occupied:true,
@@ -63,11 +64,19 @@ for(const engine of engines){
       stay.version++;stay[body.kind]=body.enabled;orders[63][body.kind]=body.enabled;
       orders[63].updated_at='v'+stay.version;return route.fulfill({json:orders[63]});
      }
+     if(path==='api/request-status'){
+      assert.equal(url.searchParams.get('request_id'),receiptId);
+      return route.fulfill({json:{state:'completed',status:200,body:orders[63]}});
+     }
      if(path==='api/v1/breakfast/64'){
       if(method==='PUT'){
        const body=request.postDataJSON();
        assert.equal(body.expected_updated_at,orders[63].updated_at);
-       orders[63].status=body.status;orders[63].updated_at='v4';
+       orders[63].status=body.status;orders[63].updated_at='v'+(parseInt(orders[63].updated_at.slice(1))+1);
+       if(dropReply){
+        receiptId=request.headers()['idempotency-key'];assert.ok(receiptId);
+        return route.fulfill({status:200,contentType:'application/json',body:'{"id":'});
+       }
       }
       return route.fulfill({json:orders[63]});
      }
@@ -101,6 +110,24 @@ for(const engine of engines){
      if(width<=640)assert(await row.locator('details').evaluate(n=>n.open));
     }
    }
+   for(const [label,action,next] of [['serve','Vydat','Vrátit výdej'],['undo','Vrátit výdej','Vydat']]){
+    const button=row.getByRole('button',{name:action,exact:true});
+    await button.evaluate(n=>n.scrollIntoView({block:'center',inline:'center'}));
+    await capture(label,row,()=>button.click(),()=>row.getByRole('button',{name:next,exact:true}).waitFor());
+    assert.deepEqual(events.at(-1).requests,['PUT api/v1/breakfast/64','GET api/v1/breakfast/64']);
+   }
+   dropReply=true;
+   const start=calls.length;
+   await row.getByRole('button',{name:'Vydat',exact:true}).click();
+   const recover=row.getByRole('button',{name:'Načíst původní výsledek'});
+   await recover.waitFor();
+   orders[64].status='served';
+   await page.getByRole('button',{name:'Obnovit',exact:true}).click();
+   await page.locator(width<=640?'.breakfast-serving-tile':'tbody tr').nth(64).getByRole('button',{name:'Vrátit výdej'}).waitFor();
+   await recover.click();
+   await row.getByRole('button',{name:'Vrátit výdej'}).waitFor();
+   assert.equal(calls.slice(start).filter(s=>s.startsWith('PUT')).length,1);
+   assert(calls.slice(start).includes('GET api/request-status'));
    assert.deepEqual(errors,[]);
    console.log(JSON.stringify({browser:engine.name(),width,events}));
    await page.close();

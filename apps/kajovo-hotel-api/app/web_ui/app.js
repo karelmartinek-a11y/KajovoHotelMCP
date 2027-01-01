@@ -27,14 +27,17 @@ function heading(id,title,desc,section){
  const main=view(id,title,desc,section);main.append(el('div',{id:'status','aria-live':'polite'}),languageSelector(state.identity,{save:async selected=>{let failure;try{await api('api/auth/locale',{method:'PATCH',body:{locale:selected}});}catch(e){failure=e;}const current=await api('identity');if(current.preferred_locale!==selected)throw failure??Error(t('Výsledek zápisu není ověřený. Načtěte původní výsledek.'));},error}));
  if(!state.identity.cml_modules&&state.identity.roles.length>1){
   const roles=select(t('Pracovní role'),'role',state.identity.roles.map(r=>[r,t(r)]),state.identity.active_role);
+  // A role request must cancel an older selection, but an unsuccessful
+  // request must not invalidate the current view and its refresh handlers.
+  let selection=0;
   roles.querySelector('select').addEventListener('change',async e=>{
-   const control=e.currentTarget,role=control.value,generation=++state.generation;
+   const control=e.currentTarget,role=control.value,generation=state.generation,attempt=++selection;
    try{
-    const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation)return;
+    const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation||attempt!==selection)return;
     state.identity=identity;setRole(identity.active_role);
     if(!new URLSearchParams(location.search).has('view'))state.view=defaultView();
     await render();
-   }catch(e){if(generation===state.generation){control.value=state.identity.active_role;error(e);}}
+   }catch(e){if(generation===state.generation&&attempt===selection){control.value=state.identity.active_role;error(e);}}
   });
   main.append(el('div',{class:'native-bar'},roles));
  }
@@ -80,7 +83,7 @@ async function rooms(){
  search.addEventListener('input',()=>{state.roomFilter=search.value;draw();});floor.querySelector('select').addEventListener('change',e=>{state.floor=e.target.value;draw();});draw();
  const legend=el('div',{class:'room-legend'},...[['status-clean',t('Uklizeno pro nájezd')],['status-stay_no_linen',t('Pobytové úklidy')],['status-dirty',t('Neuklizeno')]].map(([status,text])=>el('span',{class:status},el('span',{class:'room-legend-dot','aria-hidden':'true'}),text)),el('span',{},icon('bed'),t('Obsazenost se liší od stavu úklidu')));
  let refreshing=false;
- const refresh=async()=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision;try{const next=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
+ const refresh=async()=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision,alert=main.querySelector('#status [role=alert]');try{const next=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();alert?.remove();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
  const timer=setInterval(refresh,60000);addEventListener('focus',refresh);addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',refresh);
  state.cleanup.push(()=>{clearInterval(timer);removeEventListener('focus',refresh);removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',refresh);});
  main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)],refresh),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));

@@ -123,15 +123,16 @@ export async function breakfastList(ctx){
  const lighting=identity.breakfast_lighting_deferred?api('identity').catch(()=>null):null;
  let data=await api('api/v1/breakfast/daily-overview?service_date='+day);if(generation!==ctx.state.generation)return;
  let refreshing=false,revision=0;
- const pending=new Set(),entries=new Map();
- const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||pending.size>0;
+ const pending=new Set(),recovering=new Set(),entries=new Map();
+ const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||pending.size>recovering.size;
  const refresh=async()=>{
   if(refreshing||busy())return;
   refreshing=true;
-  const before=revision;
+  const before=revision,alert=main.querySelector('#status [role=alert]');
   try{
    const latest=await api('api/v1/breakfast/daily-overview?service_date='+day);
    if(before!==revision||busy())return;
+   alert?.remove();
    main.querySelector('[data-breakfast-refresh-error]')?.remove();
    data=latest;
    renderOrders();
@@ -166,12 +167,12 @@ export async function breakfastList(ctx){
   const rows=data.orders.filter(order=>ctx.state.identity.cml_modules||ctx.state.identity.active_role!=='snídaně'||order.guest_count>0)
    .sort((a,b)=>roomSort.compare(a.room_number,b.room_number)||a.id-b.id);
   const ids=new Set(rows.map(order=>order.id));
-  for(const [id,entry] of entries)if(!ids.has(id)){entry.tr.remove();entry.tile.remove();entries.delete(id);}
+  for(const [id,entry] of entries)if(!ids.has(id)&&!recovering.has(id)){entry.tr.remove();entry.tile.remove();entries.delete(id);}
   if(rows.length)empty.remove();else if(!empty.isConnected)tbody.append(empty);
   let tileIndex=0;
   rows.forEach((order,index)=>{
    const previous=entries.get(order.id);
-   if(!previous||previous.canServe!==canServe||JSON.stringify(order)!==JSON.stringify(previous.order)){
+   if(!recovering.has(order.id)&&(!previous||previous.canServe!==canServe||JSON.stringify(order)!==JSON.stringify(previous.order))){
     replaceOrder(order,canServe);
    }
    const {tr,tile}=entries.get(order.id);
@@ -217,18 +218,21 @@ export async function breakfastList(ctx){
     if(!container.nativeMutation){
      pending.delete(order.id);
      siblings.forEach(button=>button.disabled=false);
+    }else if(pending.has(order.id)){
+     // Keep the receipt on this record only. Other orders and day totals
+     // may still be refreshed while the outcome of this one is unknown.
+     recovering.add(order.id);
     }
     for(const node of [tr,tile])node.removeAttribute('aria-busy');
    }
   }
   function apply(actual){
-   pending.delete(order.id);
+   pending.delete(order.id);recovering.delete(order.id);
    if(generation!==ctx.state.generation)return;
    revision++;
    const index=data.orders.findIndex(row=>row.id===actual.id);
-   if(index<0)return;
-   if(actual.service_date&&actual.service_date!==day){void refresh();return;}
-   data.summary.total_guests+=actual.guest_count-order.guest_count;
+   if(index<0||actual.service_date&&actual.service_date!==day){void refresh();return;}
+   data.summary.total_guests+=actual.guest_count-data.orders[index].guest_count;
    data.orders[index]=actual;
    replaceOrder(actual,canServe);
    updateTotals();
