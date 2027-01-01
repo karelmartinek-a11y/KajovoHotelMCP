@@ -9,6 +9,7 @@ test('Signed section catalog negotiates the protocol and reads only listed board
  const wire=t.mock.method(globalThis,'fetch',async(url,request)=>{
   assert.equal(url.href,'https://section.invalid/sections/hotel/mcp');
   assert.match(request.headers.Accept,/text\/event-stream/);
+  assert.deepEqual([...new Headers(request.headers).keys()].sort(),['accept','content-type']);
   const {id,method,params}=JSON.parse(request.body);
   methods.push(method);
   if(method==='notifications/initialized'){

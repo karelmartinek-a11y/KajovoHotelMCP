@@ -7,12 +7,14 @@ import {button,el,modal,notice} from './ui.js';
 export async function connectHotel(signal){
  const target=new URL(prefix+'mcp',location.origin),role=getRole();
  if(role)target.searchParams.set('_role',role);
+ // CML accepts a narrow preflight header set. Its gateway signs the body and
+ // forwards Accept and Content-Type. Negotiate the version in initialize.
  const protocol='2025-11-25';
  async function rpc(method,params,notify=false){
   const id=crypto.randomUUID();
   const response=await fetch(target,{
    method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(32000)]),cache:'no-store',
-   headers:{Accept:'application/json, text/event-stream','Content-Type':'application/json','MCP-Protocol-Version':protocol},
+   headers:{Accept:'application/json, text/event-stream','Content-Type':'application/json'},
    body:JSON.stringify({jsonrpc:'2.0',...notify?{}:{id},method,params})
   });
   if(!response.ok)throw Error('MCP');
