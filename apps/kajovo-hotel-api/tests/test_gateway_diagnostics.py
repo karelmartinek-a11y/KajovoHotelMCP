@@ -120,3 +120,6 @@ def test_gateway_log_fields():
     for field in ('$args', '$request_uri', '$uri', '$http_', '$remote_addr'):
         assert field not in fmt
     assert 'if=$hotel_gateway_failure;' in text
+    assert 'if=$hotel_mcp_access;' in text.split('location ~ ^/(mcp|')[1].split('}')[0]
+    assert 'default $hotel_gateway_failure;' in text and '/mcp 1;' in text
+    assert '$request_completion' in fmt and '$gzip_ratio' in fmt

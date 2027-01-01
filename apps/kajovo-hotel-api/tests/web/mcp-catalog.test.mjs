@@ -71,3 +71,47 @@ test('All pages are timed, fresh only starts the first page and breakfast pins a
  await assert.rejects(read('housekeeping_board_list',true));
  await assert.rejects(read('breakfast_service_list'));
 });
+
+test('Interrupted gateway only replays safe reads within one deadline',async t=>{
+ globalThis.location={origin:'https://section.invalid'};
+ t.after(()=>delete globalThis.location);
+ const controller=new AbortController(),calls=[];
+ let fail=null;
+ t.mock.method(globalThis,'fetch',async(url,request)=>{
+  const {id,method,params}=JSON.parse(request.body);
+  if(method==='notifications/initialized')return new Response(null,{status:202});
+  let result;
+  if(method==='initialize')result={protocolVersion:params.protocolVersion,capabilities:{tools:{}}};
+  if(method==='tools/list')result={tools:[{name:'breakfast_service_list'},{name:'hotel_cml_request_review'}]};
+  if(method==='tools/call'){
+   calls.push({params,id,signal:request.signal});
+   if(fail)return fail(params);
+   result={structuredContent:{items:[],revision:'r',next_after:40}};
+   if(params.arguments.after===40){
+    if(calls.length===2)throw new TypeError('connection reset');
+    result.structuredContent.next_after=null;
+   }
+  }
+  return Response.json({jsonrpc:'2.0',id,result});
+ });
+ const {read,review}=await connectHotel(controller.signal);
+ await read('breakfast_service_list');
+ assert.equal(calls.length,3);
+ assert.deepEqual(calls[1].params,calls[2].params);
+ assert.equal(calls[2].params.arguments.revision,'r');
+ assert.equal(calls[1].signal,calls[2].signal);
+ assert.notEqual(calls[1].id,calls[2].id);
+ for(const [status,headers,count] of [[503,{},2],[502,{},2],[504,{},2],[503,{'Retry-After':'4'},1],[429,{},1],[403,{},1],[401,{},1]]){
+  calls.length=0;
+  fail=()=>new Response(null,{status,headers});
+  await assert.rejects(read('breakfast_service_list'));
+  assert.equal(calls.length,count);
+ }
+ calls.length=0;
+ fail=()=>{throw new TypeError('lost acknowledgement');};
+ await assert.rejects(review('a','approve','yes'));
+ assert.equal(calls.length,1);
+ fail=()=>{controller.abort();throw new TypeError('cancelled');};
+ await assert.rejects(read('breakfast_service_list'));
+ assert.equal(calls.length,2);
+});

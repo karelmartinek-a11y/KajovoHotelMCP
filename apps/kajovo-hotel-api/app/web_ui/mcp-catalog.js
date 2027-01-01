@@ -11,17 +11,35 @@ export async function connectHotel(signal){
  // forwards Accept and Content-Type. Negotiate the version in initialize.
  const protocol='2025-11-25';
  async function rpc(method,params,notify=false){
-  const id=crypto.randomUUID();
-  const response=await fetch(target,{
-   method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(32000)]),cache:'no-store',
-   headers:{Accept:'application/json, text/event-stream','Content-Type':'application/json'},
-   body:JSON.stringify({jsonrpc:'2.0',...notify?{}:{id},method,params})
-  });
-  if(!response.ok)throw Error('MCP');
-  if(notify)return;
-  const reply=await response.json();
-  if(reply.jsonrpc!=='2.0'||reply.id!==id||reply.error||!reply.result)throw Error('MCP');
-  return reply.result;
+  // The gateway re-signs each HTTP request. Reconnect once within the same
+  // deadline, with a new RPC id but the exact same day, cursor and revision.
+  const safe=method==='initialize'||method==='tools/list'||(method==='tools/call'&&
+   ['housekeeping_board_list','breakfast_service_list','housekeeping_status_list'].includes(params.name));
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(32000)]);
+  for(let attempt=0;;attempt++){
+   deadline.throwIfAborted();
+   const id=crypto.randomUUID();
+   const body=JSON.stringify({jsonrpc:'2.0',...notify?{}:{id},method,params});
+   let response,reply;
+   try{
+    response=await fetch(target,{
+     method:'POST',signal:deadline,cache:'no-store',
+     headers:{Accept:'application/json, text/event-stream','Content-Type':'application/json'},body
+    });
+    if(response.ok){
+     if(notify)return;
+     reply=await response.json();
+     if(reply?.jsonrpc!=='2.0'||reply.id!==id||reply.error||!reply.result)throw Error('MCP');
+     return reply.result;
+    }
+    if(![502,503,504].includes(response.status)||response.headers.has('Retry-After'))throw Error('MCP');
+    await response.body?.cancel();
+   }catch(error){
+    if(!(error instanceof TypeError))throw error;
+   }
+   if(!safe||attempt||deadline.aborted)throw Error('MCP');
+   await new Promise(resolve=>setTimeout(resolve,120));
+  }
  }
  const hello=await rpc('initialize',{protocolVersion:protocol,clientInfo:{name:'kajovo-hotel-cml',version:'1.0'},capabilities:{}});
  if(hello.protocolVersion!==protocol||!hello.capabilities?.tools)throw Error('MCP');

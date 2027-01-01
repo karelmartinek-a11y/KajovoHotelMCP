@@ -23,7 +23,8 @@ from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOption
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import Tool, ToolAnnotations
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
+from pydantic_core import to_json
 from pydantic import UUID4, AnyHttpUrl, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -284,6 +285,15 @@ def _via_cml(actor: Principal, name: str) -> bool:
     return bool(actor.chatgpt and actor.key == OWNER + ":owner" and actor.oauth_digest
                 and not actor.cml_subject and actor.permissions == frozenset(SCOPES)
                 and name in approvals.GUARDED)
+
+
+def _board_result(page) -> CallToolResult:
+    """One validated projection for both legacy text readers and structured clients."""
+    data = page.model_dump(mode="json", by_alias=True)
+    return CallToolResult(
+        content=[TextContent(type="text", text=to_json(data).decode("utf-8"))],
+        structuredContent=data,
+    )
 
 
 class HotelTools(FastMCP):
@@ -945,12 +955,13 @@ class HotelMCP:
         @self.server.tool(annotations=READ)
         async def breakfast_service_list(
             day: date, after: After = 0, limit: PageSize = 10, revision: Annotated[str, Field(pattern="^[0-9a-f]{64}$")] | None = None
-        ) -> reads.BreakfastServicePage:
+        ) -> Annotated[CallToolResult, reads.BreakfastServicePage]:
             """Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after a revision. Při změně revize začni znovu. Pro součty bez osobních údajů použij breakfast_day_get."""
-            return await run_in_threadpool(
+            page = await run_in_threadpool(
                 self._read, BREAKFAST_READ,
                 lambda db: reads.breakfast_day(db, day, after, limit, revision=revision, detailed=True),
             )
+            return _board_result(page)
 
         @self.server.tool(annotations=READ)
         async def breakfast_order_get(
@@ -1074,9 +1085,10 @@ class HotelMCP:
             )
 
         @self.server.tool(annotations=READ_EXTERNAL)
-        async def housekeeping_status_list() -> rooms.HousekeepingStatuses:
+        async def housekeeping_status_list() -> Annotated[CallToolResult, rooms.HousekeepingStatuses]:
             """Rychle přečti současné stavy úklidu všech pokojů včetně čísel a pater. Bez hostů a pobytů. Stav úklidu neurčuje obsazenost. Pro pobyty použij housekeeping_board_list."""
-            return await run_in_threadpool(self._read, HOUSEKEEPING_READ, rooms.status_board)
+            page = await run_in_threadpool(self._read, HOUSEKEEPING_READ, rooms.status_board)
+            return _board_result(page)
 
         @self.server.tool(annotations=READ_EXTERNAL)
         async def housekeeping_rooms_list(
@@ -1086,13 +1098,14 @@ class HotelMCP:
             after_room_id: Reservation | None = None,
             limit: PageSize = 10,
             fresh: bool = False,
-        ) -> rooms.RoomPage:
+        ) -> Annotated[CallToolResult, rooms.RoomPage]:
             """Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh."""
-            return await run_in_threadpool(
+            page = await run_in_threadpool(
                 self._read,
                 HOUSEKEEPING_READ,
                 lambda db: rooms.list_rooms(db, day, floor, room_number, after_room_id, limit, fresh=fresh),
             )
+            return _board_result(page)
 
         @self.server.tool(annotations=READ_EXTERNAL)
         async def housekeeping_board_list(
@@ -1102,13 +1115,14 @@ class HotelMCP:
             after_room_id: Reservation | None = None,
             limit: PageSize = 10,
             fresh: bool = False,
-        ) -> rooms.RoomBoard:
+        ) -> Annotated[CallToolResult, rooms.RoomBoard]:
             """Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. Bez hostů použij housekeeping_rooms_list."""
-            return await run_in_threadpool(
+            page = await run_in_threadpool(
                 self._read, HOUSEKEEPING_READ,
                 lambda db: rooms.list_rooms(db, day, floor, None, after_room_id, limit,
                                             fresh=fresh, detailed=True, number_contains=number_contains),
             )
+            return _board_result(page)
 
         @self.server.tool(annotations=READ_EXTERNAL)
         async def housekeeping_room_get(

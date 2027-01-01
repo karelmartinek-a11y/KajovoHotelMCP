@@ -52,6 +52,12 @@ CALLBACK = "https://chatgpt.com/connector_platform_oauth_redirect"
 WEB_CONSENT = "/cml-web/oauth/consent"
 
 
+def assert_compact_page(result):
+    assert [b.type for b in result.content] == ["text"]
+    assert json.loads(result.content[0].text) == result.structuredContent
+    assert "\n" not in result.content[0].text
+
+
 @pytest.fixture
 def hotel_mcp_app(monkeypatch, tmp_path):
     from app.security.hotel_oauth import SCOPES
@@ -329,6 +335,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 assert first["room_number"] == "101" and "guest_name" not in first
                 board = await sdk.call_tool("breakfast_service_list", {"day": DAY.isoformat(), "limit": 1})
                 assert not board.isError
+                assert_compact_page(board)
                 assert board.structuredContent["items"][0]["id"] == first["id"]
                 assert board.structuredContent["items"][0]["updated_at"]
                 assert board.structuredContent["next_after"] == day.structuredContent["next_after"]
@@ -906,6 +913,8 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
             async def call(name, **args):
                 result = await sdk.call_tool(name, args)
                 assert not result.isError, result.content
+                if name in {"housekeeping_status_list", "housekeeping_rooms_list", "housekeeping_board_list"}:
+                    assert_compact_page(result)
                 return result.structuredContent
 
             same_day = {"day": day.isoformat()}

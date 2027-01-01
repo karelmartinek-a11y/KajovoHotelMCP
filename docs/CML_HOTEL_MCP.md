@@ -100,3 +100,15 @@ Při plném souhlasu vlastníka a registraci výhradně pro návrat do ChatGPT n
 Vlastnický klient nezískává osobní jazyk jiného člena ani strojové funkce Recepce. Správa účtů a jejich oprávnění zůstává u centrálního CML.
 
 Čekání na vlastníka vrací platný výsledek SDK s poli `status=hotel_cml_approval_required`, `ref`, `performed=false` a pokyny. Klient musí před použitím provozního výsledku rozlišit obě možnosti v `outputSchema`. Měřicí tlačítka v podepsaném přehledu procházejí všechny stránky. Volba Čerstvá data pokojů vyžádá nové podklady jednou na začátku čtení. Snídaně používají napříč stránkami stejnou revizi. Při chybě nebo opakování pokračovacího klíče se čas úspěchu nezobrazí.
+
+### Přenos přehledů při předání provozu
+
+Přehled a seznam pokojů, živé stavy a přehled výdeje vracejí plný
+`structuredContent` i jeho kompaktní JSON v jediném textovém bloku.
+Oficiální SDK ověřuje schéma. Vlastní klient v podepsané sekci při ztrátě
+transportu nebo odpovědi 502, 503 či 504 bez Retry-After provede nejvýš
+jeden nový pokus o čtení v původním časovém rozpočtu. Zachová stránku i
+revizi. Neopakuje rozhodnutí o žádosti, chyby oprávnění ani 429.
+V přístupovém logu brány sleduj u cesty mcp také počet bajtů a completion.
+Hodnota OK potvrzuje dokončení požadavku na bráně. Přijetí výsledku
+konektorem vyžaduje samostatný důkaz od klienta.
