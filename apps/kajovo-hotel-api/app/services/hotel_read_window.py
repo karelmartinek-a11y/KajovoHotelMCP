@@ -5,7 +5,7 @@ from concurrent.futures import Future
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from threading import Lock
 from time import monotonic
@@ -30,6 +30,7 @@ class Window:
     version: int
     pages: int = 0
     source: str = "live"
+    failures: list[list[dict]] = field(default_factory=list)
 
     def remaining(self):
         left = self.deadline - monotonic()
@@ -91,6 +92,7 @@ def overview_session(*, component="housekeeping", budget=BUDGET):
             "component": component, "code": outcome,
             "elapsed_ms": round((monotonic() - start) * 1000),
             "pages": window.pages if window else 0, "inputs": window.source if window else "none",
+            "attempts": [item for failure in window.failures for item in failure] if window else [],
         }})
 
 

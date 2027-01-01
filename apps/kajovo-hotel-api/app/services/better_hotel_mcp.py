@@ -235,9 +235,10 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
                     and _transient_read(exc)):
                 time.sleep(0.25)
                 continue
-            logging.getLogger("kajovo.api").warning("hotel.page.failed", extra={"context": {
-                **attempt, "attempt_count": len(attempts), "component": "betterhotel",
-            }})
+            # HTTP gateways emit their own single failure record with the full chain.
+            # Attach page evidence to the SDK window for clients without a gateway response.
+            if window:
+                window.failures.append(attempts)
             if isinstance(exc, BridgeError):
                 exc.attempts = attempts
                 raise
