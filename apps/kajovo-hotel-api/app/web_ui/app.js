@@ -127,7 +127,8 @@ async function rooms(){
     }else data=first;
    }
    if(data.pending_stays){
-    const complete=await api(url);
+    const resume=forcing&&/^[a-f0-9]{32}$/.test(data.continuation??'')?'&continuation='+data.continuation:'';
+    const complete=await api(url+resume);
     if(!current())return;
     if(complete.pending_stays)throw Error(pending);
     data=complete;

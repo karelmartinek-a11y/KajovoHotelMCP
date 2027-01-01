@@ -272,6 +272,7 @@ export type HousekeepingLiveRoom = {
 };
 export type HousekeepingOperationalState = "checkout_departed_dirty" | "checkout_departed_clean" | "checkout_pending" | "checkout_pending_clean" | "arrived" | "occupied" | "free";
 export type HousekeepingPreview = {
+  "continuation"?: string | null;
   "date": string;
   "loaded_at": string;
   "pending_stays": boolean;
@@ -943,7 +944,7 @@ export const apiClient = {
   async confirmReservationRequirementApiV1HousekeepingReservationsReservationIdRequirementsKindConfirmPost(reservation_id: string, kind: ReservationAmenityKind, query: { "room_id": string; "date": string; }, body: ReservationRequirementConfirm): Promise<ReservationAmenityRead> {
     return request<ReservationAmenityRead>('POST', `/api/v1/housekeeping/reservations/${reservation_id}/requirements/${kind}/confirm`, query, body);
   },
-  async getHousekeepingRoomsApiV1HousekeepingRoomsGet(query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; "fresh"?: boolean; "progressive"?: boolean; }): Promise<HousekeepingRoomsOverview | HousekeepingPreview> {
+  async getHousekeepingRoomsApiV1HousekeepingRoomsGet(query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; "fresh"?: boolean; "progressive"?: boolean; "continuation"?: string | null; }): Promise<HousekeepingRoomsOverview | HousekeepingPreview> {
     return request<HousekeepingRoomsOverview | HousekeepingPreview>('GET', `/api/v1/housekeeping/rooms`, query, undefined);
   },
   async updateHousekeepingRoomStatusApiV1HousekeepingRoomsRoomIdPatch(room_id: string, query: { "date": string; "include_options"?: boolean; "include_blocks"?: boolean; }, body: HousekeepingRoomStatusUpdate): Promise<HousekeepingRoomRead> {

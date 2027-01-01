@@ -385,6 +385,7 @@ class HousekeepingStatuses(BaseModel):
 class HousekeepingPreview(HousekeepingStatuses):
     date: date
     pending_stays: Literal[True]
+    continuation: str | None = None
 
 
 class HousekeepingRoomsOverview(BaseModel):

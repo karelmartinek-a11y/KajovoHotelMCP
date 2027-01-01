@@ -46,6 +46,7 @@ def get_housekeeping_rooms(
     db: Session = Depends(get_db),
     fresh: bool = False,
     progressive: bool = False,
+    continuation: str | None = None,
 ) -> dict:
     """With progressive, pending_stays signals live statuses only. Repeat without progressive for details."""
     try:
@@ -55,6 +56,11 @@ def get_housekeeping_rooms(
                                              fresh=fresh, progressive=True)
             if overview.get("pending_stays"):
                 return overview
+        elif include_blocks and include_options and fresh and continuation:
+            # This identifier only selects an earlier stay read. A new room status
+            # read, database enrichment and all ordinary access checks still run.
+            overview = client.build_overview(service_date, include_options=True, include_blocks=True,
+                                             fresh=True, continuation=continuation)
         elif include_blocks:
             overview = client.build_overview(service_date, include_options=include_options, include_blocks=True, fresh=fresh)
         else:

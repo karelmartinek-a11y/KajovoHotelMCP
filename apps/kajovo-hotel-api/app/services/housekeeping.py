@@ -508,7 +508,7 @@ class BetterHotelHousekeepingClient:
 
     def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False,
                        verified_room: dict[str, Any] | None = None, fresh: bool = False,
-                       progressive: bool = False) -> dict[str, Any]:
+                       progressive: bool = False, continuation: str | None = None) -> dict[str, Any]:
         global _snapshot
         started = monotonic()
         today = current_hotel_date()
@@ -548,12 +548,14 @@ class BetterHotelHousekeepingClient:
 
             key = (id(self.settings), service_date, today, include_options, include_blocks, fresh)
             try:
-                result = hotel_read_window.live_boards.read(key, load, progressive=progressive)
+                resume = continuation if fresh and not progressive and len(continuation or "") == 32 else None
+                result = hotel_read_window.live_boards.read(key, load, progressive=progressive, continuation=resume)
                 if isinstance(result, hotel_read_window.StatusPreview):
                     if current_hotel_date() != today:
                         raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
                     return {"date": service_date, "loaded_at": datetime.now(timezone.utc),
-                            "pending_stays": True, "rooms": self._statuses(result.rows)}
+                            "pending_stays": True, "continuation": result.ticket if fresh else None,
+                            "rooms": self._statuses(result.rows)}
                 stamp, selected, current, blocks, current_rooms = result
                 if service_date == today and include_options and include_blocks and not fresh:
                     age = (datetime.now(timezone.utc) - stamp).total_seconds()

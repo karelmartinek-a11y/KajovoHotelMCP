@@ -13,6 +13,7 @@ for(const engine of engines){
    page.setDefaultTimeout(4500);
    const errors=[],calls=[],events=[];
    let dropReply=false,receiptId,releaseDetails,initial=true;
+   const manual=[],ticket='1'.repeat(32);
    const detailsReady=new Promise(resolve=>{releaseDetails=resolve;});
    page.on('pageerror',e=>errors.push(e.message));
    const profile={admin:true,roles:['admin'],active_role:'admin',permissions:['breakfast:read','breakfast:write','housekeeping:read','housekeeping:write']};
@@ -48,6 +49,13 @@ for(const engine of engines){
      calls.push(method+' '+path);
      await delay(30);
      if(path==='api/v1/housekeeping/rooms'){
+      if(url.searchParams.get('fresh')==='1'){
+       manual.push(url.searchParams.get('continuation'));
+       if(url.searchParams.has('progressive')){
+        const live=rooms.map(({room_id,room_number,floor,housekeeping_status_key})=>({room_id,room_number,floor,housekeeping_status_key}));
+        return route.fulfill({json:{pending_stays:true,rooms:live,continuation:ticket}});
+       }
+      }
       if(initial){
        initial=false;
        assert.equal(url.searchParams.get('progressive'),'1');
@@ -114,6 +122,11 @@ for(const engine of engines){
    const completedPosition=await position(room);
    assert.deepEqual(completedPosition,livePosition);
    console.log(JSON.stringify({phase:'room-stays',browser:engine.name(),width,livePosition,completedPosition}));
+   await page.getByRole('button',{name:'Obnovit',exact:true}).evaluate(button=>button.click());
+   await expect.poll(()=>manual.length).toBe(2);
+   await expect(page.locator('.room-phase')).toBeHidden();
+   assert.deepEqual(manual,[null,ticket]);
+   assert.deepEqual(await position(room),completedPosition);
    for(const status of ['clean','technical_issue','stay_no_linen','stay_with_linen','windows_cleaned','painted','do_not_disturb','dirty']){
     await room.click();
     await capture(status,room,()=>page.locator('#dialog .cleaning-'+status).click(),

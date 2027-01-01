@@ -1710,6 +1710,17 @@
       },
       "HousekeepingPreview": {
         "properties": {
+          "continuation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continuation"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -7319,6 +7330,22 @@
               "default": false,
               "title": "Progressive",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "continuation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Continuation"
             }
           }
         ],

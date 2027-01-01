@@ -1,6 +1,7 @@
 """One bounded SDK session for the independent pages of one room overview."""
 import asyncio
 import logging
+from secrets import token_hex
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
@@ -32,6 +33,8 @@ class Window:
     live: Future | None = None
     source: str = "live"
     stay_board: bool = False
+    ticket: str | None = None
+    continuation: str | None = None
     strategies: list[str] = field(default_factory=list)
     failures: list[list[dict]] = field(default_factory=list)
 
@@ -68,20 +71,24 @@ def overview_session(*, component="housekeeping", budget=BUDGET, token=None, sta
     stack = ExitStack()
     window = None
     outcome = "error"
+    authorized = connected = None
     try:
         try:
             token = token or bridge._token()
             version = bridge.token_version(token)
+            authorized = monotonic()
             portal = stack.enter_context(start_blocking_portal(name="hotel-overview"))
 
             def enter(cm):
                 return stack.enter_context(portal.wrap_async_context_manager(cm))
 
             http = enter(httpx.AsyncClient(headers={"Authorization": "Bearer " + token},
-                                           timeout=httpx.Timeout(budget, connect=5), trust_env=False))
+                                           timeout=httpx.Timeout(budget, connect=5), trust_env=False,
+                                           verify=bridge.hotel_library.tls_context()))
             read, write, _ = enter(streamable_http_client(bridge.ENDPOINT, http_client=http))
             window = Window(portal, enter(ClientSession(read, write)), start + budget, version)
             portal.call(window.initialize)
+            connected = monotonic()
         except Exception as error:
             log.warning("hotel.overview.connect", extra={"context": {"code": bridge.failure_kind(error)}})
             raise bridge.BridgeError("Spojení s KájovoBetterHotelMCP selhalo.") from None
@@ -99,6 +106,8 @@ def overview_session(*, component="housekeeping", budget=BUDGET, token=None, sta
         log.info("hotel.overview.read", extra={"context": {
             "component": component, "code": outcome,
             "elapsed_ms": round((monotonic() - start) * 1000),
+            "authorization_ms": round((authorized - start) * 1000) if authorized else None,
+            "session_ms": round((connected - authorized) * 1000) if connected and authorized else None,
             "pages": window.pages if window else 0, "inputs": window.source if window else "none",
             "strategies": window.strategies if window else [],
             "attempts": [item for failure in window.failures for item in failure] if window else [],
@@ -113,6 +122,7 @@ class DayInputs:
         self.pending = {}
         self.preparing = set()
         self.last = None
+        self.completion = None
 
     def read(self, window, day, loader, *, fresh, max_age=None):
         window.remaining()
@@ -122,14 +132,24 @@ class DayInputs:
         with self.lock:
             flight = self.pending.get(key)
             cached = self.last
-            reuse = (not fresh and (flight is None or key in self.preparing) and cached
+            # A delayed second half of a progressive refresh may arrive after
+            # the first session closed. Only its own complete stay inputs qualify.
+            # Consume once, for the same day and credential generation. No room
+            # states or local requirements are retained here.
+            resumed = bool(fresh and flight is None and cached and cached[0] == key
+                           and self.completion and start < self.completion[1]
+                           and start - cached[1] < ttl
+                           and self.completion[0] == getattr(window, "continuation", None))
+            if resumed:
+                self.completion = None
+            reuse = resumed or (not fresh and (flight is None or key in self.preparing) and cached
                      and cached[0] == key and start - cached[1] < ttl)
             if not reuse and flight is None:
                 self.pending[key] = owner = Future()
                 if max_age is not None:
                     self.preparing.add(key)
         if reuse:
-            window.source = "recent"
+            window.source = "continued" if resumed else "recent"
             return deepcopy(cached[2])
         if flight is not None:
             window.source = "joined"
@@ -141,12 +161,15 @@ class DayInputs:
             with self.lock:
                 if self.last is None or start >= self.last[1]:
                     self.last = (key, start, deepcopy(value))
+                    ticket = getattr(window, "ticket", None)
+                    self.completion = (ticket, monotonic() + 5) if fresh and ticket else None
             owner.set_result(value)
             return value
         except BaseException as error:
             with self.lock:
                 if self.last and self.last[0] == key:
                     self.last = None
+                    self.completion = None
             owner.set_exception(error)
             raise
         finally:
@@ -163,10 +186,12 @@ calendar_inputs = DayInputs()
 @dataclass
 class StatusPreview:
     rows: list[dict]
+    ticket: str
 
 
 @dataclass
 class Flight:
+    ticket: str = field(default_factory=lambda: token_hex(16))
     complete: Future = field(default_factory=Future)
     live: Future = field(default_factory=Future)
 
@@ -188,7 +213,7 @@ class LiveBoards:
         with self.lock:
             self.generation += 1
 
-    def read(self, key, load, *, progressive=False):
+    def read(self, key, load, *, progressive=False, continuation=None):
         started = monotonic()
         try:
             token = bridge._token()
@@ -200,6 +225,10 @@ class LiveBoards:
             generation = self.generation
             group = (generation, key, version)
             flight = self.pending.get(group)
+            if continuation and (flight is None or flight.ticket != continuation):
+                # Never let a new explicit refresh join a completed continuation.
+                group = (*group, continuation)
+                flight = self.pending.get(group)
             owner = flight is None
             if owner:
                 self.pending[group] = flight = Flight()
@@ -208,6 +237,8 @@ class LiveBoards:
             try:
                 with overview_session(token=token, started=started) as window:
                     window.live = flight.live
+                    window.ticket = flight.ticket if progressive else None
+                    window.continuation = continuation
                     value = load(window)
                     window.remaining()
                 bridge.token_version(token)
@@ -241,7 +272,7 @@ class LiveBoards:
             if flight.live.done() and not flight.complete.done():
                 wait([flight.complete], timeout=min(.04, remaining()))
         if progressive and flight.live.done() and not flight.complete.done():
-            data = StatusPreview(flight.live.result())
+            data = StatusPreview(flight.live.result(), flight.ticket)
             log.info("hotel.overview.preview", extra={"context": {
                 "elapsed_ms": round((monotonic() - started) * 1000),
             }})

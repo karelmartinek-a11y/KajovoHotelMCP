@@ -463,3 +463,47 @@ def test_standalone_confirmation_and_expired_display_use_one_board(peer, monkeyp
     row = client.verified_overview(actual, day, True, True)["rooms"][0]
     assert row["housekeeping_status_key"] == "clean"
     assert stats["stay_board"] == 2 and not stats["rooms"] and not stats["stays"]
+
+
+def test_delayed_manual_followup_uses_its_own_stays_with_new_room_states(peer, monkeypatch):
+    scene, counts = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    day = rooms.current_hotel_date()
+    finish = Event()
+    inputs = client._inputs
+
+    def blocked(*args):
+        assert finish.wait(5)
+        return inputs(*args)
+
+    monkeypatch.setattr(client, "_inputs", blocked)
+    args = dict(include_blocks=True, include_options=True, fresh=True)
+    try:
+        preview = client.build_overview(day, progressive=True, **args)
+        assert preview["pending_stays"] and len(preview["continuation"]) == 32
+    finally:
+        finish.set()
+    deadline = time.monotonic() + 5
+    while window.live_boards.pending and time.monotonic() < deadline:
+        time.sleep(.01)
+    assert not window.live_boards.pending
+    scene["status"] = "clean"
+    second = client.build_overview(day, continuation=preview["continuation"], **args)
+    assert second["rooms"][0]["housekeeping_status_key"] == "clean"
+    assert (counts["rooms"], counts["stays"], counts["blocks"]) == (4, 9, 1)
+    client.build_overview(day, continuation=preview["continuation"], **args)
+    assert (counts["rooms"], counts["stays"], counts["blocks"]) == (6, 18, 2)
+
+
+@pytest.mark.parametrize("difference", ["ticket", "day", "version", "time"])
+def test_continuation_rejects_another_snapshot_or_expiry(difference, monkeypatch):
+    now = [30.]
+    monkeypatch.setattr(window, "monotonic", lambda: now[0])
+    cache = window.DayInputs()
+    source = window.Window(None, None, 100, 1, ticket="abc")
+    cache.read(source, 1, lambda: ("old",), fresh=True)
+    future = window.Window(None, None, 100, 2 if difference == "version" else 1,
+                           continuation="xyz" if difference == "ticket" else "abc")
+    if difference == "time":
+        now[0] += 5
+    assert cache.read(future, 2 if difference == "day" else 1, lambda: ("new",), fresh=True)[1] == "new"

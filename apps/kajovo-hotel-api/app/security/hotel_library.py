@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
@@ -25,6 +26,13 @@ TARGETS = {
 }
 
 
+@lru_cache(maxsize=1)
+def tls_context():
+    # The release ships its immutable CA bundle. Reuse only the TLS policy,
+    # never clients, cookies, bearer tokens or SDK sessions across requests.
+    return httpx.create_ssl_context(verify=True, trust_env=False)
+
+
 def production():
     return get_settings().environment.lower() == "production"
 
@@ -43,7 +51,7 @@ async def request(name, change=None):
     if change is not None and name != "smtp":
         raise LibraryUnavailable()
     try:
-        async with asyncio.timeout(7), httpx.AsyncClient(timeout=4, follow_redirects=False, trust_env=False) as http:
+        async with asyncio.timeout(7), httpx.AsyncClient(timeout=4, follow_redirects=False, trust_env=False, verify=tls_context()) as http:
             credential = CREDENTIAL.read_text(encoding="ascii").strip()
             response = await http.post(ORIGIN + "/oauth/token", auth=(CLIENT, credential),
                                        data={"grant_type": "client_credentials", "scope": "secrets:read",
