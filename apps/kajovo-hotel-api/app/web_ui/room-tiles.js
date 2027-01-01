@@ -58,9 +58,15 @@ export function roomTile(room,date,onSelect,statusLabel) {
  const groups=continuing?[['stay',room.stays]]:[['departure',room.departures??[]],['arrival',room.arrivals??[]]];
  const stays=groups.flatMap(([,items])=>items),blocks=room.blocks??[];
  const tile=el('button',{type:'button',class:'room-tile room-reference'+(continuing?' room-continuing':''),'data-room-id':room.room_id,onclick:()=>onSelect(room),
-  'aria-label':t('Pokoj ')+room.room_number+', '+statusLabel+'. '+(room.occupied==null?t('Obsazenost není známá'):room.occupied?t('Obsazeno'):t('Volno'))+'. '+stays.map(stay=>guestName(stay)+', '+(reservationLabels[stay.reservation_state]??t('Neurčený stav rezervace'))+', '+stay.persons+' osob').join('; ')+(stays.some(stay=>stay.housekeeping_note?.trim())?t('. Poznámka pro pokojskou'):'')+(blocks.length?t('. Blokace pokoje / zastavení prodeje'):'')+t('. Změnit stav pokoje.')},
+  'aria-label':t('Pokoj ')+room.room_number+', '+statusLabel+'. '+(room.pending||room.occupied==null?t('Obsazenost není známá'):room.occupied?t('Obsazeno'):t('Volno'))+'. '+stays.map(stay=>guestName(stay)+', '+(reservationLabels[stay.reservation_state]??t('Neurčený stav rezervace'))+', '+stay.persons+' osob').join('; ')+(stays.some(stay=>stay.housekeeping_note?.trim())?t('. Poznámka pro pokojskou'):'')+(blocks.length?t('. Blokace pokoje / zastavení prodeje'):'')+t('. Změnit stav pokoje.')},
   el('span',{class:'room-top cleaning-'+(room.housekeeping_status_key??'unknown'),title:statusLabel},el('strong',{},room.room_number)));
  const body=el('span',{class:'room-body'});
+ if(room.pending){
+  tile.classList.add('room-pending');
+  body.append(el('span',{class:'room-pending-label'},statusLabel));
+  tile.append(body);
+  return tile;
+ }
  for(const [kind,items]of groups){
   const valid=items.length===1&&reservationLabels[items[0].reservation_state];
   body.append(el('span',{class:'room-slot reservation-'+(valid?items[0].reservation_state:'unknown')},valid?stamp(items[0],kind,date):items.length?el('span',{class:'room-conflict'},items.length>1?t('Více rezervací'):t('Neurčený stav rezervace')):null));

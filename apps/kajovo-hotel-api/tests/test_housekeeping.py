@@ -271,7 +271,7 @@ def test_housekeeping_route_returns_http_409_for_stale_status_without_provider_p
     from types import SimpleNamespace
 
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
+    from tests.asgi_client import asgi_client
 
     from app.api.routes import housekeeping as route
     from app.db.session import get_db
@@ -299,7 +299,7 @@ def test_housekeeping_route_returns_http_409_for_stale_status_without_provider_p
     app.dependency_overrides[get_db] = lambda: database
     monkeypatch.setattr(route, "_client", lambda: provider)
 
-    response = TestClient(app).patch(
+    response = asgi_client(app).patch(
         "/rooms/room-101?date=2026-09-17",
         json={"status": "dirty", "expected_status": "do_not_disturb"},
     )

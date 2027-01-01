@@ -269,10 +269,15 @@ html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
 .mcp-tools summary{cursor:pointer;padding:.6rem .25rem;font-weight:600}
 .mcp-tools code{white-space:normal}
 .mcp-tools details{padding:.2rem;border-bottom:1px solid currentColor}
+.room-pending .room-body{display:grid;place-items:center;background:#152638;color:#fff}
+.room-pending-label{display:block;max-width:100%;padding:2px;text-align:center;overflow-wrap:anywhere;line-height:1.25;font-size:12px}
+.room-phase{font-size:12px;line-height:1.2;color:inherit;overflow-wrap:anywhere;margin-inline-start:auto}
+.room-phase[hidden]{display:none}
+@media(max-width:480px){.room-phase{font-size:10px;max-width:40%}.room-pending-label{font-size:10px}}
 /* CML release */
 @media screen {
   html::after {
-    content: "KájovoHotel v.2027.01.01.12.24.beta";
+    content: "KájovoHotel v.2027.01.01.14.29.beta";
     position: fixed;
     right: max(5px, env(safe-area-inset-right, 0px));
     bottom: max(4px, env(safe-area-inset-bottom, 0px));

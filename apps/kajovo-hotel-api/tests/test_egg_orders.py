@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI, Request
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from sqlalchemy import create_engine, update
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,7 @@ def warehouse(tmp_path, monkeypatch):
 
     monkeypatch.setattr(routes.egg_orders, "mail_config", lambda: {"recipient": "supplier@example.invalid"})
     monkeypatch.setattr(routes.egg_orders, "call_mail", mail)
-    with TestClient(app) as client:
+    with asgi_client(app) as client:
         yield client, engine, calls
     engine.dispose()
 

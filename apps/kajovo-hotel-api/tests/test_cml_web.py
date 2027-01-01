@@ -8,7 +8,7 @@ import uuid
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi import FastAPI, Request
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -77,7 +77,7 @@ def test_voice_is_excluded_from_cml_while_native_dispatch_is_unchanged(tmp_path,
     boundary = CmlWebBoundary(app, audience='hotel', session_factory=factory,
                               resolve_identity=lambda *_: {'state': {}, 'public': {'admin': True}}, ui_root=tmp_path)
     try:
-        with TestClient(boundary) as client:
+        with asgi_client(boundary) as client:
             path = '/cml-web' + native
             headers = {'Origin': 'https://kajovocml.hcasc.cz', 'X-CML-Web-Prefix': '/sections/hotel/',
                        'X-CML-Web-Assertion': assertion(key, 'hotel', path=path, method=method, body=b''),
@@ -113,7 +113,7 @@ def test_boundary_replay_is_durable_and_cannot_create_local_login(tmp_path, monk
         return {'state':{'native':'verified'},'public':{'admin':True}}
 
     app.add_middleware(CmlWebBoundary,audience='section',session_factory=factory,resolve_identity=resolve,ui_root=ui)
-    client = TestClient(app)
+    client = asgi_client(app)
     token = assertion(key,'section')
     headers={'Origin':'https://kajovocml.hcasc.cz','X-CML-Web-Assertion':token,'X-CML-Web-Prefix':'/sections/section/','X-CSRF-Token':'a'*43,'Content-Type':'application/json'}
     path='/cml-web/api/v1/echo?x=1'
@@ -123,7 +123,7 @@ def test_boundary_replay_is_durable_and_cannot_create_local_login(tmp_path, monk
     assert client.post(path,headers=headers,content=b'{"safe":true}').status_code==401
     client.close()
     # New middleware instance shares the durable nonce table.
-    second=TestClient(CmlWebBoundary(FastAPI(),audience='section',session_factory=factory,resolve_identity=resolve,ui_root=ui))
+    second=asgi_client(CmlWebBoundary(FastAPI(),audience='section',session_factory=factory,resolve_identity=resolve,ui_root=ui))
     assert second.post(path,headers=headers,content=b'{"safe":true}').status_code==401
     token=assertion(key,'section')
     assert second.post(path,headers={**headers,'X-CML-Web-Assertion':token,'X-CSRF-Token':'wrong'},content=b'{"safe":true}').status_code==401
@@ -151,7 +151,7 @@ def test_central_account_routes_require_owner_fresh_reauth_and_keep_credentials_
         calls.append(request.method)
         return {'accepted':True}
     boundary=CmlWebBoundary(app,audience=audience,session_factory=factory,resolve_identity=lambda *_:{'state':{},'public':{'admin':True}},ui_root=tmp_path)
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         def call(method='PATCH',body=b'{}',**patch):
             signed=assertion(key,audience,path='/cml-web/'+route,method=method,body=body,**patch)
             return client.request(method,'/cml-web/'+route,headers={'Origin':'https://kajovocml.hcasc.cz','X-CML-Web-Prefix':'/sections/'+audience+'/','X-CML-Web-Assertion':signed,'X-CSRF-Token':'a'*43,'Content-Type':'application/json'},content=body)
@@ -187,7 +187,7 @@ def test_native_mutation_receipt_survives_reply_loss_and_rechecks_current_permis
     def resolve(*_):
         return {'state':{},'public':{'admin':True,'permissions':list(permissions)}}
     boundary=CmlWebBoundary(app,audience='hotel',session_factory=factory,resolve_identity=resolve,ui_root=tmp_path)
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         request_id=str(uuid.uuid4())
         def call(method='POST',path='/cml-web/api/v1/issues',body=b'{"title":"Synthetic original"}',**patch):
             return client.request(method,path,content=body,headers={'Origin':'https://kajovocml.hcasc.cz','X-CML-Web-Prefix':'/sections/hotel/','X-CML-Web-Assertion':assertion(key,'hotel',path=path,method=method,body=body,**patch),'X-CSRF-Token':'a'*43,'Content-Type':'application/json','Idempotency-Key':request_id})
@@ -267,7 +267,7 @@ def test_native_receipt_admission_is_shared_between_workers(tmp_path, monkeypatc
     def call(client):
         return client.post(path,content=b'{}',headers={'Origin':'https://kajovocml.hcasc.cz','X-CML-Web-Prefix':'/sections/hotel/','X-CML-Web-Assertion':assertion(key,'hotel',path=path,body=b'{}'),'X-CSRF-Token':'a'*43,'Content-Type':'application/json','Idempotency-Key':ident})
     try:
-        with TestClient(boundary()) as first,TestClient(boundary()) as second:
+        with asgi_client(boundary()) as first,asgi_client(boundary()) as second:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results=list(pool.map(call,[first,second]))
             assert any(result.status_code==200 for result in results)
@@ -295,7 +295,7 @@ def test_png_reference_artwork_requires_signed_cml_entry(tmp_path, monkeypatch):
     boundary = CmlWebBoundary(FastAPI(), audience='hotel', session_factory=factory,
                              resolve_identity=lambda *_: {'state': {}, 'public': {'admin': True}}, ui_root=tmp_path)
     try:
-        with TestClient(boundary) as client:
+        with asgi_client(boundary) as client:
             path = '/cml-web/breakfast-artwork/diet.png'
             assert client.get(path).status_code == 401
             response = client.get(path, headers={
@@ -329,7 +329,7 @@ def test_breakfast_settings_view_requires_settings_or_owner(tmp_path, monkeypatc
                               resolve_identity=lambda *_: {'state': {}, 'public': {'admin': True}},
                               ui_root=Path(__file__).parents[1] / 'app/web_ui')
     path = '/cml-web/api/v1/admin/settings/breakfast-whatsapp/view'
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         def read(**patch):
             return client.get(path, headers={'Origin': 'https://kajovocml.hcasc.cz',
                                              'X-CML-Web-Assertion': assertion(key, 'hotel', path, 'GET', b'', **patch),

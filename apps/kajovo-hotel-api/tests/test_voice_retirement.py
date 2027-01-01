@@ -1,14 +1,14 @@
 """The voice product belongs to CML; no Hotel session can revive it."""
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 
 from app.main import create_app
 
 
 def test_old_voice_get_redirects_and_mutations_are_terminal():
     app = create_app()
-    client = TestClient(app, follow_redirects=False)
+    client = asgi_client(app, follow_redirects=False)
     for path in ("/api/v1/admin/voice-core/config", "/api/v1/admin/voice-core/calls", "/api/v1/admin/voice-memory/operations"):
         response = client.get(path)
         assert response.status_code == 303

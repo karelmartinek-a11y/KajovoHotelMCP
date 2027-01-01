@@ -1,5 +1,8 @@
 // Authored UI text only. User data, routes and backend values are never translated.
 export const translations={
+  "Ověřuji pobyty a blokace": ["Checking stays and room blocks", "Перевіряю проживання та блокування", "താമസവും മുറി തടയലുകളും പരിശോധിക്കുന്നു"],
+  "Ověřuji stav úklidu": ["Checking cleaning status", "Перевіряю стан прибирання", "ശുചീകരണ നില പരിശോധിക്കുന്നു"],
+  "Pobyty nejsou ověřené": ["Stays have not been verified", "Проживання не підтверджено", "താമസം സ്ഥിരീകരിച്ചിട്ടില്ല"],
   "Načítání": ["Loading", "Завантаження", "ലോഡ് ചെയ്യുന്നു"],
   "Nástroje MCP": ["MCP tools", "Інструменти MCP", "MCP ഉപകരണങ്ങൾ"],
   " · 0–2 roky: ": [" · 0–2 years: ", " · 0–2 роки: ", " · 0–2 വയസ്സ്: "],

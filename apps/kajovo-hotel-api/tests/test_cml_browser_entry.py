@@ -4,7 +4,7 @@ import json
 
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -50,7 +50,7 @@ def entry_backend(tmp_path, monkeypatch):
 
     boundary = CmlWebBoundary(app, audience="hotel", session_factory=factory, resolve_identity=resolve_identity, ui_root=tmp_path)
     try:
-        with TestClient(boundary) as client:
+        with asgi_client(boundary) as client:
             yield client, factory, cookies, key
     finally:
         engine.dispose()
@@ -124,7 +124,7 @@ def test_production_cannot_disable_central_account_management(tmp_path, monkeypa
     monkeypatch.delenv("CML_WEB_JWKS_PATH", raising=False)
     boundary = CmlWebBoundary(FastAPI(), audience="hotel", session_factory=None,
                               resolve_identity=None, ui_root=tmp_path, production=True)
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         assert client.patch("/api/v1/users/1", json={}).status_code == 403
 
 

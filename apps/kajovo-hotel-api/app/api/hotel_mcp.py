@@ -174,6 +174,7 @@ TOOL_SCOPES = {
     "issue_update": ISSUES_WRITE,
     "issue_delete": ISSUES_WRITE,
     "issue_photo_add": ISSUES_WRITE,
+    "housekeeping_status_list": HOUSEKEEPING_READ,
     "housekeeping_rooms_list": HOUSEKEEPING_READ,
     "housekeeping_board_list": HOUSEKEEPING_READ,
     "housekeeping_room_get": HOUSEKEEPING_READ,
@@ -330,7 +331,7 @@ class HotelMCP:
             "KájovoHotel",
             instructions="Přehled načti pro zvolený provozní den nebo sklad. Detail vyber podle ID. "
             "Pro běžné zápisy použij UUIDv4 a po nejistém výsledku hotel_operation_get. "
-            "Pro hromadný přehled pobytů použij housekeeping_board_list nebo breakfast_service_list. Objednávku vajec ověř přes inventory_egg_order_status a recepční zápis přes reception_receipt.",
+            "Pro samotné stavy úklidu použij housekeeping_status_list. Pro hromadný přehled pobytů použij housekeeping_board_list nebo breakfast_service_list. Objednávku vajec ověř přes inventory_egg_order_status a recepční zápis přes reception_receipt.",
             stateless_http=True,
             json_response=True,
             max_request_body_size=65_536,
@@ -719,7 +720,11 @@ class HotelMCP:
             actor = principal.get()
             if actor is None or not _available("hotel_overview_get", actor):
                 raise ToolError("hotel_scope_denied")
-            return await run_in_threadpool(overview.collect, self.sessions, actor.permissions)
+            cards = await run_in_threadpool(overview.collect, self.sessions, actor.permissions)
+            if HOUSEKEEPING_READ in actor.permissions:
+                from app.services.housekeeping import prepare_today
+                prepare_today()
+            return cards
 
         @self.server.tool(annotations=READ)
         async def hotel_locale_get() -> LocaleUpdate:
@@ -1001,6 +1006,11 @@ class HotelMCP:
             return await run_in_threadpool(
                 self._read, ISSUES_READ, lambda db: reads.issue_photo(db, issue_id, photo_id, kind)
             )
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def housekeeping_status_list() -> rooms.HousekeepingStatuses:
+            """Rychle přečti současné stavy úklidu všech pokojů včetně čísel a pater. Bez hostů a pobytů. Stav úklidu neurčuje obsazenost. Pro pobyty použij housekeeping_board_list."""
+            return await run_in_threadpool(self._read, HOUSEKEEPING_READ, rooms.status_board)
 
         @self.server.tool(annotations=READ_EXTERNAL)
         async def housekeeping_rooms_list(

@@ -38,11 +38,12 @@ export async function connectHotel(signal){
  const names=new Set(tools.map(tool=>tool.name));
  if(names.size!==tools.length)throw Error('MCP');
  const read=async name=>{
-  if(!['housekeeping_board_list','breakfast_service_list'].includes(name)||!names.has(name))throw Error('MCP');
+  if(!['housekeeping_board_list','breakfast_service_list','housekeeping_status_list'].includes(name)||!names.has(name))throw Error('MCP');
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
   const start=performance.now();
-  const result=await rpc('tools/call',{name,arguments:{day,limit:1}});
-  if(result.isError||!Array.isArray(result.structuredContent?.items))throw Error('MCP');
+  const live=name==='housekeeping_status_list';
+  const result=await rpc('tools/call',{name,arguments:live?{}:{day,limit:1}});
+  if(result.isError||!Array.isArray(result.structuredContent?.[live?'rooms':'items']))throw Error('MCP');
   return Math.round(performance.now()-start);
  };
  return {tools,read};
@@ -56,7 +57,7 @@ export function catalogButton(){
   void connectHotel(controller.signal).then(({tools,read})=>{
    const version=tools[0]?._meta?.['hcasc.cz/applicationVersion']??'';
    const checks=el('div',{class:'actions'});
-   for(const [name,title] of [['housekeeping_board_list',t('Pokoje a úklid')],['breakfast_service_list',t('Snídaně')]]){
+   for(const [name,title] of [['housekeeping_board_list',t('Pokoje a úklid')],['breakfast_service_list',t('Snídaně')],['housekeeping_status_list',t('Stav pokojů')]]){
     if(!tools.some(tool=>tool.name===name))continue;
     const run=button(title,async()=>{
      run.disabled=true;

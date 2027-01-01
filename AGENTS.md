@@ -460,3 +460,5 @@ Při změně pokojů či snídaní spusť test:cml-rooms v kajovo-hotel-web s do
 Dnešní úplný přehled sdílí nejvýše 45 sekund pouze podklady pobytů a blokací podle dne a verze připojení. Stav pokoje, oprávnění a místní požadavky vždy čti znovu. Ruční obnova načte i podklady. Používej jednu relaci SDK na přehled s rozpočtem 25 sekund a oddělenou relaci na import s rozpočtem 95 sekund. Při neověřeném zdroji starší snídaně nepřenášej výdej podle čísla pokoje. Ověř celý katalog přes podepsanou relaci, čtení obou přehledů, opakování a odmítnutí po změně grantu. Soukromá metadata SMTP nesmějí vstoupit do historie modelu, účtenek ani diagnostiky.
 
 Při změně načítání ověř souběh 32 přehledů, oddělení po zápisu, omezenou přípravu dne jen pro aktivní roli s právem číst pokoje a překryv automatické a ruční obnovy v obou prohlížečích. Nesdílej dokončené stavy pokojů.
+
+Při změně přehledu ověř samostatný výpis stavů bez osobních údajů i úplný přehled. Neznámá obsazenost nesmí vypadat jako volný pokoj. V obou prohlížečích ověř zachování pozice při doplnění pobytů i po zápisu. V testech ASGI zachovej životní cyklus aplikace a izolaci stavu požadavků.

@@ -1,13 +1,13 @@
 """One bounded SDK session for the independent pages of one room overview."""
 import asyncio
 import logging
-from concurrent.futures import Future
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 
 import httpx
@@ -29,6 +29,7 @@ class Window:
     deadline: float
     version: int
     pages: int = 0
+    live: Future | None = None
     source: str = "live"
     failures: list[list[dict]] = field(default_factory=list)
 
@@ -102,20 +103,26 @@ class DayInputs:
     def __init__(self):
         self.lock = Lock()
         self.pending = {}
+        self.preparing = set()
         self.last = None
 
-    def read(self, window, day, loader, *, fresh):
+    def read(self, window, day, loader, *, fresh, max_age=None):
         window.remaining()
         key = (window.version, day)
+        ttl = MAX_AGE if max_age is None else min(max_age, MAX_AGE)
         start = monotonic()
         with self.lock:
             flight = self.pending.get(key)
             cached = self.last
-            if flight is None:
-                if not fresh and cached and cached[0] == key and start - cached[1] < MAX_AGE:
-                    window.source = "recent"
-                    return deepcopy(cached[2])
+            reuse = (not fresh and (flight is None or key in self.preparing) and cached
+                     and cached[0] == key and start - cached[1] < ttl)
+            if not reuse and flight is None:
                 self.pending[key] = owner = Future()
+                if max_age is not None:
+                    self.preparing.add(key)
+        if reuse:
+            window.source = "recent"
+            return deepcopy(cached[2])
         if flight is not None:
             window.source = "joined"
             return deepcopy(flight.result(timeout=window.remaining()))
@@ -137,9 +144,28 @@ class DayInputs:
         finally:
             with self.lock:
                 del self.pending[key]
+                self.preparing.discard(key)
 
 
 day_inputs = DayInputs()
+# Keep the latest other date separate. It must not evict today's snapshot.
+calendar_inputs = DayInputs()
+
+
+@dataclass
+class StatusPreview:
+    rows: list[dict]
+
+
+@dataclass
+class Flight:
+    complete: Future = field(default_factory=Future)
+    live: Future = field(default_factory=Future)
+
+
+# No queue of abandoned HTTP requests. Overflow stays synchronous.
+_builders = ThreadPoolExecutor(max_workers=4, thread_name_prefix="hotel-board")
+_capacity = BoundedSemaphore(4)
 
 
 class LiveBoards:
@@ -154,7 +180,7 @@ class LiveBoards:
         with self.lock:
             self.generation += 1
 
-    def read(self, key, load):
+    def read(self, key, load, *, progressive=False):
         started = monotonic()
         try:
             token = bridge._token()
@@ -166,27 +192,58 @@ class LiveBoards:
             generation = self.generation
             group = (generation, key, version)
             flight = self.pending.get(group)
-            if flight is None:
-                self.pending[group] = owner = Future()
-        if flight is not None:
-            data = flight.result(timeout=BUDGET - (monotonic() - started))
-            log.info("hotel.overview.join", extra={"context": {
-                "elapsed_ms": round((monotonic() - started) * 1000),
-            }})
-        else:
+            owner = flight is None
+            if owner:
+                self.pending[group] = flight = Flight()
+
+        def run():
             try:
                 with overview_session(token=token, started=started) as window:
-                    data = load(window)
+                    window.live = flight.live
+                    value = load(window)
                     window.remaining()
                 bridge.token_version(token)
             except BaseException as error:
                 with self.lock:
-                    del self.pending[group]
-                owner.set_exception(error)
-                raise
-            with self.lock:
-                del self.pending[group]
-            owner.set_result(data)
+                    self.pending.pop(group, None)
+                flight.complete.set_exception(error)
+            else:
+                with self.lock:
+                    self.pending.pop(group, None)
+                flight.complete.set_result(value)
+
+        if owner:
+            if progressive and _capacity.acquire(blocking=False):
+                try:
+                    task = _builders.submit(run)
+                except RuntimeError:
+                    _capacity.release()
+                    run()
+                else:
+                    task.add_done_callback(lambda _: _capacity.release())
+            else:
+                run()
+
+        def remaining():
+            return max(0, BUDGET - (monotonic() - started))
+
+        if progressive:
+            wait([flight.complete, flight.live], timeout=remaining(), return_when=FIRST_COMPLETED)
+            # If everything is ready, avoid a second request for the same screen.
+            if flight.live.done() and not flight.complete.done():
+                wait([flight.complete], timeout=min(.04, remaining()))
+        if progressive and flight.live.done() and not flight.complete.done():
+            data = StatusPreview(flight.live.result())
+            log.info("hotel.overview.preview", extra={"context": {
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            }})
+        else:
+            data = flight.complete.result(timeout=remaining())
+        if not owner:
+            log.info("hotel.overview.join", extra={"context": {
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            }})
+        bridge.token_version(token)
         # Recheck after the copy. A PATCH could have overtaken either caller.
         result = deepcopy(data)
         with self.lock:

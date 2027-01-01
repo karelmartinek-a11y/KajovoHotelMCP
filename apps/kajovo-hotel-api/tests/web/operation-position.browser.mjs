@@ -12,7 +12,8 @@ for(const engine of engines){
    const page=await browser.newPage({viewport:{width,height:780},locale:'cs-CZ'});
    page.setDefaultTimeout(4500);
    const errors=[],calls=[],events=[];
-   let dropReply=false,receiptId;
+   let dropReply=false,receiptId,releaseDetails,initial=true;
+   const detailsReady=new Promise(resolve=>{releaseDetails=resolve;});
    page.on('pageerror',e=>errors.push(e.message));
    const profile={admin:true,roles:['admin'],active_role:'admin',permissions:['breakfast:read','breakfast:write','housekeeping:read','housekeeping:write']};
    const rooms=Array.from({length:96},(_,i)=>({room_id:'r'+i,room_number:String(400+i),floor:'4',occupied:true,
@@ -46,7 +47,16 @@ for(const engine of engines){
     if(path.startsWith('api/')){
      calls.push(method+' '+path);
      await delay(30);
-     if(path==='api/v1/housekeeping/rooms')return route.fulfill({json:{rooms}});
+     if(path==='api/v1/housekeeping/rooms'){
+      if(initial){
+       initial=false;
+       assert.equal(url.searchParams.get('progressive'),'1');
+       const live=rooms.map(({room_id,room_number,floor,housekeeping_status_key})=>({room_id,room_number,floor,housekeeping_status_key}));
+       return route.fulfill({json:{pending_stays:true,rooms:live}});
+      }
+      await detailsReady;
+      return route.fulfill({json:{rooms}});
+     }
      if(path==='api/v1/housekeeping/rooms/r63'){
       assert.equal(method,'PATCH');const body=request.postDataJSON();
       assert.equal(body.expected_status,rooms[63].housekeeping_status_key);
@@ -91,6 +101,19 @@ for(const engine of engines){
    await page.goto(origin+prefix+'?view=rooms');
    const room=page.locator('[data-room-id="r63"]');
    await room.evaluate(n=>n.scrollIntoView({block:'center'}));
+   await room.locator('.room-pending-label').waitFor();
+   assert.match(await room.getAttribute('aria-label'),/Obsazenost není známá/);
+   await room.click();
+   assert.match(await page.locator('#dialog').innerText(),/Pobyty nejsou ověřené/);
+   assert.doesNotMatch(await page.locator('#dialog').innerText(),/Prázdný teď|Bez pobytu/);
+   await page.getByRole('button',{name:'Zavřít',exact:true}).click();
+   await room.evaluate(n=>n.scrollIntoView({block:'center'}));
+   const livePosition=await position(room);
+   releaseDetails();
+   await room.locator('[data-reservation-id="s63"]').waitFor();
+   const completedPosition=await position(room);
+   assert.deepEqual(completedPosition,livePosition);
+   console.log(JSON.stringify({phase:'room-stays',browser:engine.name(),width,livePosition,completedPosition}));
    for(const status of ['clean','technical_issue','stay_no_linen','stay_with_linen','windows_cleaned','painted','do_not_disturb','dirty']){
     await room.click();
     await capture(status,room,()=>page.locator('#dialog .cleaning-'+status).click(),

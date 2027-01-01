@@ -369,6 +369,24 @@ class HousekeepingRoomRead(BaseModel):
     persons: int = Field(ge=0)
 
 
+class HousekeepingLiveRoom(BaseModel):
+    room_id: str
+    room_number: str
+    floor: str
+    housekeeping_status_key: HousekeepingRoomStatus | None
+    housekeeping_status: str | None
+
+
+class HousekeepingStatuses(BaseModel):
+    loaded_at: datetime
+    rooms: list[HousekeepingLiveRoom]
+
+
+class HousekeepingPreview(HousekeepingStatuses):
+    date: date
+    pending_stays: Literal[True]
+
+
 class HousekeepingRoomsOverview(BaseModel):
     date: date
     housekeeping_status_is_current: bool

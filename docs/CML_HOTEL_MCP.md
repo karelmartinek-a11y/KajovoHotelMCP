@@ -63,7 +63,7 @@ Nastavení vyžaduje podepsaný kontext vlastníka nebo samostatnou správu nast
 
 ### Obnova přehledu a kontrola klienta
 
-Stav pokoje se při každém čtení načítá z BetterHotelu. Dnešní úplný přehled sdílí v rámci jedné verze připojení jen pobyty, číselník značek a blokace do 45 sekund od začátku čtení. `loaded_at` odpovídá začátku čtení podkladů. V UI použij Obnovit, v obou MCP seznamech pokojů `fresh=true` a v HTTP `GET /api/v1/housekeeping/rooms` parametr `fresh=1`. Zápisy používají přímé ověření. Rozpracované dotazy sdílejí jen odpovídající podklady. Neúspěšnou obnovu nenahrazuj posledním výsledkem.
+Stav pokoje se při každém čtení načítá z BetterHotelu. Dnešek a poslední jiný zvolený den odděleně sdílejí v rámci jedné verze připojení jen pobyty, číselník značek a blokace do 45 sekund od začátku čtení. `loaded_at` odpovídá začátku čtení podkladů. V UI použij Obnovit, v obou MCP seznamech pokojů `fresh=true` a v HTTP `GET /api/v1/housekeeping/rooms` parametr `fresh=1`. Zápisy používají přímé ověření. Rozpracované dotazy sdílejí jen odpovídající podklady. Neúspěšnou obnovu nenahrazuj posledním výsledkem.
 
 U `breakfast_day_get` a `breakfast_service_list` ulož první `revision` a předávej ji spolu s `after` do dalších stránek stejného nástroje. Při změně začni znovu. PostgreSQL poskytuje konzistentní snímek pro celé jednotlivé čtení. Před zápisem stále použij verzi konkrétní objednávky.
 
@@ -77,6 +77,12 @@ Při opakování původního pokusu neměň ID ani žádný vstup. Záměrně se
 
 Izolovaný rámec CML předává webovému vstupu jen hlavičky Accept a Content-Type doplněné o průkaz sekce a ochranu CSRF z prostředí CML. Klient vyjedná verzi v initialize. Ověř v prohlížeči i předběžnou žádost OPTIONS s izolovaným původem.
 
-Při otevření Přehledu připraví server pro aktivní roli s housekeeping:read na pozadí pouze dnešní pobyty a blokace. Mezi pokusy uplyne nejméně 45 sekund. Při chybě se znovu načte zdroj při přímém přístupu. Stav pokoje se čte až na vyžádání. Souběžné dotazy se stejnou konfigurací, verzí přístupu, dnem, volbami a požadavkem na obnovu využijí tutéž dosud probíhající dávku. Po dokončení společná data stavů zaniknou. Po každém pokusu o zápis se rozpracované čtení zneplatní i při ztrátě potvrzení. Lokální doplnění a kontrola práv zůstává u každého žadatele. Do diagnostiky se zapisuje délka sestavení hotel.overview.read a čekání dalších čtenářů hotel.overview.join.
+Při otevření Přehledu nebo volání `hotel_overview_get` připraví server pro aktivní roli s housekeeping:read na pozadí pouze dnešní pobyty a blokace. Přípravu lze znovu spustit po 31 sekundách při další aktivitě. Viditelná tabule se obnovuje po 34 sekundách. Stáří podkladů nesmí překročit 45 sekund. Při chybě se znovu načte zdroj při přímém přístupu. Stav pokoje se čte až na vyžádání. Souběžné dotazy se stejnou konfigurací, verzí přístupu, dnem, volbami a požadavkem na obnovu využijí tutéž dosud probíhající dávku. Po dokončení společná data stavů zaniknou. Po každém pokusu o zápis se rozpracované čtení zneplatní i při ztrátě potvrzení. Lokální doplnění a kontrola práv zůstává u každého žadatele. Do diagnostiky se zapisuje délka sestavení hotel.overview.read a čekání dalších čtenářů hotel.overview.join.
 
 Klient sloučí události při návratu do okna v intervalu 160 ms. Ruční obnova při probíhajícím automatickém čtení se provede jednou po jeho dokončení, pokud je stále otevřen tentýž přehled bez detailu.
+
+### Samostatné čtení stavů pokojů
+
+S právem `housekeeping:read` volej `housekeeping_status_list` bez argumentů. Výsledek obsahuje čas čtení, identifikátory a čísla pokojů, patra a stavy úklidu. Neobsahuje hosty. Stav úklidu nevypovídá o obsazenosti. Pro pobyty, požadavky a blokace použij `housekeeping_board_list`.
+
+Při `GET /api/v1/housekeeping/rooms?progressive=1` může první odpověď obsahovat pouze stavy s `pending_stays=true`. Pro dokončení zopakuj stejný dotaz bez `progressive`. Zachovej den i volbu `fresh`. Druhé čtení se připojí k dosud běžící operaci, jinak ověří data znovu. Bez příznaku `progressive` server vrací rovnou úplný výsledek. Po změně pokoje zahoď odpovědi staršího požadavku. Při chybě nedokončené ověření viditelně označ.

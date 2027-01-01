@@ -200,7 +200,7 @@ def test_reception_does_not_follow_local_role_or_other_hotel_modules():
 
 def test_reception_http_routes_require_signed_context(monkeypatch):
     from fastapi import FastAPI, Request
-    from fastapi.testclient import TestClient
+    from tests.asgi_client import asgi_client
 
     from app.api.routes import recepce
 
@@ -218,7 +218,7 @@ def test_reception_http_routes_require_signed_context(monkeypatch):
 
     monkeypatch.setattr(recepce, "list_breakfast_orders", lambda *args: [])
     monkeypatch.setattr(recepce, "list_lost_found_items", lambda *args: [])
-    Client = TestClient(app)
+    Client = asgi_client(app)
     for endpoint in ("rooms", "finds", "breakfast"):
         assert Client.get("/api/v1/recepce/" + endpoint).status_code == 403
     permissions.append("housekeeping:read")

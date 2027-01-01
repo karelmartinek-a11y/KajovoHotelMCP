@@ -58,6 +58,7 @@ def peer(monkeypatch):
             monkeypatch.setattr(bridge, "_token", lambda: "fixture")
             monkeypatch.setattr(bridge.hotel_library, "production", lambda: True)
             monkeypatch.setattr(window, "day_inputs", window.DayInputs())
+            monkeypatch.setattr(window, "calendar_inputs", window.DayInputs())
             yield scene, stats
         finally:
             api.should_exit = True
@@ -236,3 +237,93 @@ def test_prepare_today_bounded_without_status_reuse(peer, monkeypatch):
     board = client.build_overview(rooms.current_hotel_date(), include_options=True, include_blocks=True)
     assert board["rooms"][0]["housekeeping_status_key"] == "dirty"
     assert stats["rooms"] == 2 and stats["stays"] == 9
+
+
+def test_fast_status_view_and_pending_stays_are_not_empty_occupancy(peer, monkeypatch):
+    from app.api.schemas import HousekeepingPreview, HousekeepingStatuses
+
+    scene, counts = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    day = rooms.current_hotel_date()
+    assert HousekeepingStatuses.model_validate(client.status_board()).rooms[0].housekeeping_status_key == "dirty"
+    assert counts["rooms"] == 2 and counts["stays"] == counts["blocks"] == 0
+    scene["status"] = "clean"
+    finish = Event()
+    inputs = client._inputs
+
+    def blocked(*args):
+        assert finish.wait(4)
+        return inputs(*args)
+
+    monkeypatch.setattr(client, "_inputs", blocked)
+    args = dict(include_blocks=True, include_options=True, fresh=True)
+    with ThreadPoolExecutor(1) as pool:
+        try:
+            board = client.build_overview(day, progressive=True, **args)
+            preview = HousekeepingPreview.model_validate(board)
+            assert preview.pending_stays and preview.rooms[0].housekeeping_status_key == "clean"
+            assert not {"occupied", "arrivals", "stays", "blocks", "guest_label"} & board["rooms"][0].keys()
+            follow = pool.submit(client.build_overview, day, **args)
+        finally:
+            finish.set()
+        complete = follow.result(timeout=5)
+    assert complete["rooms"][0]["occupied"] is False and "pending_stays" not in complete
+    assert (counts["rooms"], counts["stays"], counts["blocks"]) == (4, 9, 1)
+    assert not window.live_boards.pending
+    previous = complete["loaded_at"]
+    assert client.build_overview(day, progressive=True, include_options=True,
+                                 include_blocks=True)["loaded_at"] == previous
+
+
+def test_separate_days_share_only_current_inputs_and_keep_live_status(peer):
+    from datetime import timedelta
+
+    scene, counts = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    day = rooms.current_hotel_date()
+    other = day + timedelta(days=1)
+
+    def visit(selected, fresh=False):
+        result = client.build_overview(selected, include_blocks=True, include_options=True, fresh=fresh)
+        assert result["date"] == selected and result["occupancy_date"] == day
+        assert result["rooms"][0]["housekeeping_status_key"] == scene["status"]
+
+    visit(other)
+    assert counts["stays"] == 18 and counts["blocks"] == 2
+    for target in [day, other, day]:
+        scene["status"] = "clean" if scene["status"] == "dirty" else "dirty"
+        visit(target)
+    assert counts["rooms"] == 8 and counts["stays"] == 18
+    visit(other, True)
+    assert counts["rooms"] == 10 and counts["stays"] == 36
+
+
+def test_refresh_ahead_never_hides_an_expired_day_or_explicit_refresh(monkeypatch):
+    start = time.monotonic()
+    now = [start]
+    monkeypatch.setattr(window, "monotonic", lambda: now[0])
+    cache = window.DayInputs()
+    w = window.Window(None, None, start + 200, 1)
+    cache.read(w, 1, lambda: (1,), fresh=False)
+    now[0] += 34
+    entered, finish = Event(), Event()
+
+    def renew():
+        entered.set()
+        assert finish.wait(3)
+        return (2,)
+
+    with ThreadPoolExecutor(3) as pool:
+        task = pool.submit(cache.read, w, 1, renew, fresh=False, max_age=rooms.RENEW_AFTER)
+        try:
+            assert entered.wait(1)
+            assert cache.read(w, 1, lambda: (3,), fresh=False)[1] == 1
+            explicit = pool.submit(cache.read, w, 1, lambda: (4,), fresh=True)
+            now[0] += 12
+            expired = pool.submit(cache.read, w, 1, lambda: (5,), fresh=False)
+            time.sleep(.04)
+            assert not explicit.done() and not expired.done()
+        finally:
+            finish.set()
+        assert task.result() == explicit.result() == expired.result()
+    assert not cache.preparing and not cache.pending

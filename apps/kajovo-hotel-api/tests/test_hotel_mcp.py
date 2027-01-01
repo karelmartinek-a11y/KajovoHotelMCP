@@ -333,6 +333,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 assert board.structuredContent["items"][0]["updated_at"]
                 assert board.structuredContent["next_after"] == day.structuredContent["next_after"]
                 assert board.structuredContent["summary"] == day.structuredContent["summary"]
+                assert (await sdk.call_tool("housekeeping_status_list", {})).isError
                 assert (await sdk.call_tool("housekeeping_board_list", {"day": DAY.isoformat()})).isError
                 second = await sdk.call_tool(
                     "breakfast_day_get",
@@ -891,6 +892,7 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
             assert {item.name for item in (await sdk.list_tools()).tools} == {
                 "hotel_locale_get",
                 "hotel_locale_set",
+                "housekeeping_status_list",
                 "housekeeping_rooms_list",
                 "housekeeping_board_list",
                 "housekeeping_room_get",
@@ -907,6 +909,10 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
                 return result.structuredContent
 
             same_day = {"day": day.isoformat()}
+            live = await call("housekeeping_status_list")
+            assert live["rooms"][0]["housekeeping_status_key"] == "dirty"
+            assert all(set(item) == {"room_id", "room_number", "floor", "housekeeping_status_key",
+                                     "housekeeping_status"} for item in live["rooms"])
             page = await call("housekeeping_rooms_list", **same_day, limit=1)
             assert page["items"][0]["room_id"] == "room-101"
             assert page["items"][0]["arrival_count"] == 1

@@ -1,6 +1,6 @@
 import pytest
 from fastapi import FastAPI, Request
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from mcp.types import CallToolResult, TextContent
 
 from app.api.routes import breakfast
@@ -36,7 +36,7 @@ def test_breakfast_lighting_authority_and_fixed_payload(monkeypatch):
     monkeypatch.setattr(lighting, "load_config", lambda: {})
     monkeypatch.setattr(lighting, "smart_lighting", fake_call)
     path = "/api/v1/breakfast/lighting"
-    with TestClient(app) as client:
+    with asgi_client(app) as client:
         assert client.get(path, headers={"fixture": "owner"}).status_code == 200
         for persona in ("native", "readonly"):
             assert client.get(path, headers={"fixture": persona}).status_code == 403

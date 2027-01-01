@@ -1649,6 +1649,52 @@
         "title": "HousekeepingGuestRead",
         "type": "object"
       },
+      "HousekeepingLiveRoom": {
+        "properties": {
+          "floor": {
+            "title": "Floor",
+            "type": "string"
+          },
+          "housekeeping_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Housekeeping Status"
+          },
+          "housekeeping_status_key": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HousekeepingRoomStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "room_id": {
+            "title": "Room Id",
+            "type": "string"
+          },
+          "room_number": {
+            "title": "Room Number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "room_id",
+          "room_number",
+          "floor",
+          "housekeeping_status_key",
+          "housekeeping_status"
+        ],
+        "title": "HousekeepingLiveRoom",
+        "type": "object"
+      },
       "HousekeepingOperationalState": {
         "enum": [
           "checkout_departed_dirty",
@@ -1661,6 +1707,40 @@
         ],
         "title": "HousekeepingOperationalState",
         "type": "string"
+      },
+      "HousekeepingPreview": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "loaded_at": {
+            "format": "date-time",
+            "title": "Loaded At",
+            "type": "string"
+          },
+          "pending_stays": {
+            "const": true,
+            "title": "Pending Stays",
+            "type": "boolean"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/HousekeepingLiveRoom"
+            },
+            "title": "Rooms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "loaded_at",
+          "rooms",
+          "date",
+          "pending_stays"
+        ],
+        "title": "HousekeepingPreview",
+        "type": "object"
       },
       "HousekeepingRoomRead": {
         "properties": {
@@ -7188,7 +7268,7 @@
     },
     "/api/v1/housekeeping/rooms": {
       "get": {
-        "description": "Always read live room statuses. Set fresh to also reload today's stays and blocks.",
+        "description": "With progressive, pending_stays signals live statuses only. Repeat without progressive for details.",
         "operationId": "get_housekeeping_rooms_api_v1_housekeeping_rooms_get",
         "parameters": [
           {
@@ -7230,6 +7310,16 @@
               "title": "Fresh",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "progressive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Progressive",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -7237,7 +7327,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HousekeepingRoomsOverview"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HousekeepingRoomsOverview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HousekeepingPreview"
+                    }
+                  ],
+                  "title": "Response Get Housekeeping Rooms Api V1 Housekeeping Rooms Get"
                 }
               }
             },

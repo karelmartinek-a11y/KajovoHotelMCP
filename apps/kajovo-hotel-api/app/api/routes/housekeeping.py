@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.schemas import (
+    HousekeepingPreview,
     HousekeepingRoomRead,
     HousekeepingRoomsOverview,
     HousekeepingRoomStatusUpdate,
@@ -37,18 +38,24 @@ def _client() -> BetterHotelHousekeepingClient:
     return BetterHotelHousekeepingClient(get_settings())
 
 
-@router.get("/rooms", response_model=HousekeepingRoomsOverview)
+@router.get("/rooms", response_model=HousekeepingRoomsOverview | HousekeepingPreview)
 def get_housekeeping_rooms(
     service_date: date = Query(alias="date"),
     include_options: bool = False,
     include_blocks: bool = False,
     db: Session = Depends(get_db),
     fresh: bool = False,
+    progressive: bool = False,
 ) -> dict:
-    """Always read live room statuses. Set fresh to also reload today's stays and blocks."""
+    """With progressive, pending_stays signals live statuses only. Repeat without progressive for details."""
     try:
         client = _client()
-        if include_blocks:
+        if progressive and include_options and include_blocks:
+            overview = client.build_overview(service_date, include_options=True, include_blocks=True,
+                                             fresh=fresh, progressive=True)
+            if overview.get("pending_stays"):
+                return overview
+        elif include_blocks:
             overview = client.build_overview(service_date, include_options=include_options, include_blocks=True, fresh=fresh)
         else:
             overview = client.build_overview(service_date, include_options=True) if include_options else client.build_overview(service_date)

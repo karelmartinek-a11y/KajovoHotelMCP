@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -125,7 +125,7 @@ def test_signed_profile_routes_reject_member_stale_auth_csrf_and_replay(profiles
             "X-CSRF-Token": "a" * 43, "Content-Type": "application/json",
             "X-CML-Web-Assertion": assertion(key, SOURCE, path=path, body=body,
                 **({"reauthUntil": 0, "authzPolicy": "owner-no-additional-prompts/1"} if owner_policy else {"reauthUntil": int(time.time()) + 60}), **patch)}
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         assert client.post(path, headers=headers(sub="user:" + str(uuid4()), nativeId="1", role="member"), content=body).status_code == 401
         expired = headers()
         expired["X-CML-Web-Assertion"] = assertion(key, SOURCE, path=path, body=body, reauthUntil=int(time.time()) - 1)
@@ -238,7 +238,7 @@ def test_delegated_central_admin_creates_profile_without_native_account_and_cann
             ),
         }
 
-    with TestClient(boundary) as client:
+    with asgi_client(boundary) as client:
         response = client.post(path, headers=headers(), content=body)
         assert response.status_code == 200, response.text
         assert counts(factory)[:2] == [1, 1]

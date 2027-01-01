@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -48,7 +48,7 @@ def test_contact_synchronization_and_partial_snapshot(monkeypatch):
 
     monkeypatch.setattr(recepce, "rooms", downstream_error)
     monkeypatch.setattr(recepce, "breakfast", lambda db: [])
-    a, b = TestClient(app), TestClient(app)
+    a, b = asgi_client(app), asgi_client(app)
     prefix = "/api/v1/recepce/"
     r = a.get(prefix + "overview")
     assert r.headers["cache-control"] == "private, no-store"

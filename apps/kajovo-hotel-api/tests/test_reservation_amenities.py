@@ -136,7 +136,7 @@ def test_confirmation_reactivates_native_removed_marker_only_with_current_versio
 
 def test_confirmation_http_contract_persists_and_isolates_other_reservation(db, monkeypatch):
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
+    from tests.asgi_client import asgi_client
     from sqlalchemy import select
 
     from app.db.session import get_db
@@ -149,7 +149,7 @@ def test_confirmation_http_contract_persists_and_isolates_other_reservation(db, 
         http_request.state.actor_id = 'maid@example.test'
         return await call_next(http_request)
     monkeypatch.setattr(housekeeping, '_client', lambda: SimpleNamespace(reservations_for_day=lambda *args, **kwargs: [{'id': 'r', 'room': {'id': '101'}, 'bill': {'bill_item': [{'label': 'Dětská postýlka', 'quantity': 2}]}}]))
-    client = TestClient(app)
+    client = asgi_client(app)
     response = client.post('/reservations/r/requirements/cot/confirm?room_id=101&date=2026-10-03', json={'version': 0, 'quantity': 1})
     assert response.status_code == 200 and response.json()['state'] == 'green'
     overview = enrich_overview(db, {'rooms': [{'room_id': '101', 'departures': [{'reservation_id': 'old'}], 'arrivals': [{'reservation_id': 'r'}], 'stays': []}]})

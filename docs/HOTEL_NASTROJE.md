@@ -1,6 +1,6 @@
 # Přehled nástrojů KájovoHotelu
 
-Celkem 72 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
+Celkem 73 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
 
 Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a volby poskytuje `tools/list` v aktuální relaci. Datum má tvar `YYYY-MM-DD`. Každý nový zápis má vlastní UUIDv4. Při ztrátě odpovědi čti původní účtenku.
 
@@ -31,6 +31,7 @@ Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a vol
 | `housekeeping_board_list` | čtení | `day` | Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. Bez hostů použij housekeeping_rooms_list. |
 | `housekeeping_room_get` | čtení | `day`, `room_id` | Přečti stav a blokace pokoje. include_reservations přidá podklady k pobytům. |
 | `housekeeping_rooms_list` | čtení | `day` | Přečti stavy pokojů a součty pobytů. Pokračuj pomocí next_after_room_id. Stav úklidu je živý. Pro nové načtení pobytů i blokací do 45 s od minulého dotazu zvol fresh. |
+| `housekeeping_status_list` | čtení | — | Rychle přečti současné stavy úklidu všech pokojů včetně čísel a pater. Bez hostů a pobytů. Stav úklidu neurčuje obsazenost. Pro pobyty použij housekeeping_board_list. |
 | `housekeeping_amenity_set` | zápis | `operation_id`, `day`, `room_id`, `reservation_id`, `kind`, `action`, `version` | Přidej, označ nebo odeber ruční ikonu psa či postýlky. state patří k set_state. |
 | `housekeeping_requirement_confirm` | zápis | `operation_id`, `day`, `room_id`, `reservation_id`, `kind`, `quantity`, `version` | Potvrď připravenou postýlku nebo psy u konkrétní rezervace a verze. |
 | `housekeeping_room_status_set` | zápis | `operation_id`, `day`, `room_id`, `status`, `expected_status` | Změň stav úklidu pokoje. Použij aktuální housekeeping_status_key. |

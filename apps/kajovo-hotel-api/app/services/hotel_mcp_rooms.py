@@ -15,6 +15,7 @@ from app.api.schemas import (
     HousekeepingOperationalState,
     HousekeepingRoomStatus,
     HousekeepingRoomStatusUpdate,
+    HousekeepingStatuses,
     HousekeepingStayRead,
     ReservationAmenityKind,
     ReservationAmenityState,
@@ -22,6 +23,13 @@ from app.api.schemas import (
     ReservationRequirementConfirm,
 )
 from app.db.models import ReceptionRoomChange
+
+
+def status_board(db: Session) -> HousekeepingStatuses:
+    try:
+        return HousekeepingStatuses.model_validate(housekeeping._client().status_board())
+    except housekeeping.BetterHotelHousekeepingError as error:
+        raise HTTPException(502, "Stavy pokojů nelze ověřit.") from error
 
 
 class Snapshot(BaseModel):

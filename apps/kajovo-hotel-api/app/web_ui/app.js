@@ -53,7 +53,21 @@ function dateBar(extra,refresh){
 function changeDay(delta){const d=new Date(state.date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);setDay(d.toISOString().slice(0,10));}
 const roomQuery=()=>'?date='+state.date+'&include_options=true&include_blocks=true';
 async function rooms(){
- const generation=state.generation,main=heading(label('hotel.admin.5','hotel.portal.45'),label(t('Pokoje a úklid'),t('Pokojská · stav pokojů')),t('Projděte denní přehled pokojů a nastavte ověřený stav úklidu.'));let data=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation!==state.generation)return;
+ const generation=state.generation,main=heading(label('hotel.admin.5','hotel.portal.45'),label(t('Pokoje a úklid'),t('Pokojská · stav pokojů')),t('Projděte denní přehled pokojů a nastavte ověřený stav úklidu.'));
+ const base='api/v1/housekeeping/rooms'+roomQuery();
+ const phase=el('span',{class:'room-phase',role:'status','aria-live':'polite'});
+ let data=await api(base+'&progressive=1');
+ if(generation!==state.generation)return;
+ const pending=t('Ověřuji pobyty a blokace');
+ function markPhase(message){
+  phase.textContent=message;
+  phase.hidden=!message;
+ }
+ function statusesOnly(board){
+  return {...board,rooms:board.rooms.map(r=>({...r,pending:true}))};
+ }
+ if(data.pending_stays){data=statusesOnly(data);markPhase(pending);}
+ else markPhase('');
  const grid=el('div',{class:'rooms'}),search=el('input',{type:'search',value:state.roomFilter,placeholder:t('Číslo pokoje'),'aria-label':t('Hledat pokoj')}),floor=select(t('Patro'),'floor',[['',t('Všechna patra')],...[...new Set(data.rooms.map(r=>r.floor))].map(v=>[v,v])],state.floor);
  let revision=0;
  const tiles=new Map();
@@ -64,7 +78,7 @@ async function rooms(){
   visible.forEach((room,index)=>{
    const previous=tiles.get(room.room_id);
    if(previous?.room!==room&&(!previous||JSON.stringify(previous.room)!==JSON.stringify(room))){
-    const node=roomTile(room,state.date,r=>roomDetail(r,applyRoom),statuses[room.housekeeping_status_key]?.[0]??t('Stav není známý'));
+    const node=roomTile(room,state.date,r=>roomDetail(r,applyRoom,data.pending_stays),statuses[room.housekeeping_status_key]?.[0]??t('Stav není známý'));
     const focused=previous?.node===document.activeElement;
     previous?.node.replaceWith(node);
     tiles.set(room.room_id,{room,node});
@@ -79,17 +93,74 @@ async function rooms(){
   revision++;
   data.rooms=data.rooms.map(item=>item.room_id===updated.room_id?updated:item);
   draw();
+  if(data.pending_stays){
+   if(refreshing)retryDetails=true;
+   else void refresh();
+  }
  }
  search.addEventListener('input',()=>{state.roomFilter=search.value;draw();});floor.querySelector('select').addEventListener('change',e=>{state.floor=e.target.value;draw();});draw();
  const legend=el('div',{class:'room-legend'},...[['status-clean',t('Uklizeno pro nájezd')],['status-stay_no_linen',t('Pobytové úklidy')],['status-dirty',t('Neuklizeno')]].map(([status,text])=>el('span',{class:status},el('span',{class:'room-legend-dot','aria-hidden':'true'}),text)),el('span',{},icon('bed'),t('Obsazenost se liší od stavu úklidu')));
- let refreshing=false,forcing=false,queued=false,wakeup;
- const refresh=async(force=false)=>{clearTimeout(wakeup);if(document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;if(refreshing){if(force===true&&!forcing)queued=true;return;}refreshing=true;forcing=force===true;const started=revision,alert=main.querySelector('#status [role=alert]');try{const next=await api('api/v1/housekeeping/rooms'+roomQuery()+(force===true?'&fresh=1':''));if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();alert?.remove();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;forcing=false;if(queued){queued=false;void refresh(true);}}};
+ let refreshing=false,forcing=false,queued=false,retryDetails=false,wakeup;
+ const refresh=async(force=false,finish=false)=>{
+  clearTimeout(wakeup);
+  if(generation!==state.generation||(!finish&&(document.hidden||document.querySelector('#dialog[open]'))))return;
+  if(refreshing){if(force===true&&!forcing)queued=true;return;}
+  refreshing=true;
+  forcing=force===true;
+  const started=revision,url=base+(forcing?'&fresh=1':'');
+  const current=()=>generation===state.generation&&started===revision;
+  try{
+   if(forcing)markPhase(t('Ověřuji stav úklidu'));
+   if(!finish){
+    const first=await api(url+'&progressive=1');
+    if(!current())return;
+    if(first.pending_stays){
+     // Preserve the last complete reservation layout during a refresh.
+     // Only headers with a matching room identity can receive a new status.
+     const previous=new Map(data.rooms.map(room=>[room.room_id,room]));
+     data={...first,rooms:first.rooms.map(row=>{
+      const old=previous.get(row.room_id);
+      return old&&old.room_number===row.room_number?{...old,...row}:{...row,pending:true};
+     })};
+     markPhase(pending);
+     draw();
+    }else data=first;
+   }
+   if(data.pending_stays){
+    const complete=await api(url);
+    if(!current())return;
+    if(complete.pending_stays)throw Error(pending);
+    data=complete;
+   }
+   markPhase('');
+   draw();
+   main.querySelector('#status [role=alert]')?.remove();
+   main.querySelector('[data-room-refresh-error]')?.remove();
+  }catch(e){
+   if(current()){
+    markPhase(data.pending_stays?t('Pobyty nejsou ověřené'):'');
+    main.querySelector('[data-room-refresh-error]')?.remove();
+    const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');
+    warning.dataset.roomRefreshError='';
+    main.querySelector('#status').append(warning);
+   }
+  }finally{
+   refreshing=false;forcing=false;
+   if(queued||retryDetails){
+    const manual=queued;
+    queued=false;retryDetails=false;
+    void refresh(manual);
+   }
+  }
+ };
  const wake=()=>{clearTimeout(wakeup);if(!refreshing)wakeup=setTimeout(refresh,160);};
- const timer=setInterval(refresh,60000);addEventListener('focus',wake);addEventListener('pageshow',wake);document.addEventListener('visibilitychange',wake);
+ const timer=setInterval(refresh,34000);addEventListener('focus',wake);addEventListener('pageshow',wake);document.addEventListener('visibilitychange',wake);
  state.cleanup.push(()=>{clearInterval(timer);clearTimeout(wakeup);removeEventListener('focus',wake);removeEventListener('pageshow',wake);document.removeEventListener('visibilitychange',wake);});
  main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)],()=>refresh(true)),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));
+ main.querySelector('.panel-title').append(phase);
+ if(data.pending_stays)void refresh(false,true);
 }
-function roomDetail(room,applyRoom){
+function roomDetail(room,applyRoom,unverified){
  modal(t('Pokoj ')+room.room_number,close=>{
  const content=el('div'),actions=el('div',{class:'room-status-actions'});
  const selectedDate=state.date,query='?date='+selectedDate+'&include_options=true&include_blocks=true';
@@ -104,7 +175,11 @@ function roomDetail(room,applyRoom){
   },done:result=>{close();applyRoom(result);}}),'cleaning-'+status);
   action.prepend(icon(ico));action.disabled=!state.identity.permissions.includes('housekeeping:write')||!room.housekeeping_status_key;actions.append(action);
  }
- content.append(actions,el('p',{},t('Aktuální stav úklidu: ')+(statuses[room.housekeeping_status_key]?.[0]??t('Neurčen'))),el('p',{},room.occupied?(room.current_persons??room.persons??'?')+t(' osob · uvnitř teď'):t('Prázdný teď')));
+ content.append(actions,el('p',{},t('Aktuální stav úklidu: ')+(statuses[room.housekeeping_status_key]?.[0]??t('Neurčen'))),el('p',{},unverified?t('Pobyty nejsou ověřené'):room.occupied?(room.current_persons??room.persons??'?')+t(' osob · uvnitř teď'):t('Prázdný teď')));
+ if(unverified){
+  content.append(notice(t('Obsazenost není známá')));
+  return content;
+ }
  for(const block of room.blocks??[])content.append(el('p',{},t('Blokace pokoje / zastavení prodeje: ')+block.arrival+' → '+block.departure+' · '+(block.coverage==='full'?t('Celý den'):block.coverage==='left'?t('Odjezd'):t('Příjezd'))));
  content.append(el('h3',{},t('Pobyty vybraného dne')));
  if(![...room.departures,...room.arrivals,...room.stays].length)content.append(el('p',{},t('Bez pobytu ve vybraný den')));

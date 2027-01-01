@@ -156,7 +156,7 @@ def test_web_query_is_preserved_in_reads_and_verified_write_response(monkeypatch
     from types import SimpleNamespace
 
     from fastapi import FastAPI
-    from fastapi.testclient import TestClient
+    from tests.asgi_client import asgi_client
 
     from app.api.routes import housekeeping as route
     from app.db.session import get_db
@@ -182,7 +182,7 @@ def test_web_query_is_preserved_in_reads_and_verified_write_response(monkeypatch
     app.dependency_overrides[get_db] = lambda: SimpleNamespace(bind=None, merge=changes.append, commit=lambda: None)
     path = '/rooms' if method == 'GET' else '/rooms/room-101'
     query = '?date=2026-09-17' + ('&include_options=true' if include_options else '') + ('&include_blocks=true' if include_blocks else '')
-    response = TestClient(app).request(method, path + query, **({'json': {'status': 'clean', 'expected_status': 'dirty'}} if method == 'PATCH' else {}))
+    response = asgi_client(app).request(method, path + query, **({'json': {'status': 'clean', 'expected_status': 'dirty'}} if method == 'PATCH' else {}))
     assert response.status_code == 200
     assert [row.status_key for row in changes] == (['clean'] if method == 'PATCH' else [])
     assert calls == [(include_options, include_blocks)]

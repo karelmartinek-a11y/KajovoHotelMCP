@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
-from fastapi.testclient import TestClient
+from tests.asgi_client import asgi_client
 
 from app import observability
 from app.gateway_diagnostics import describe, gateway_error
@@ -46,7 +46,7 @@ def test_repeated_gateway_failures_keep_two_provider_attempts(monkeypatch):
     handler.setFormatter(observability.JsonFormatter())
     observability.logger.addHandler(handler)
     try:
-        with TestClient(app) as client:
+        with asgi_client(app) as client:
             for n in (1, 2):
                 response = client.get('/api/v1/housekeeping/private-room?param=private-query',
                                       headers={'X-Request-ID': str(n)*32})

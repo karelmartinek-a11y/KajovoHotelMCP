@@ -170,11 +170,13 @@ class _DisplaySnapshot:
 # Only leaf reads use this pool. A worker never waits for another worker
 # of the same pool. Concurrent web and MCP callers share the upstream limit.
 _reads = ThreadPoolExecutor(max_workers=11, thread_name_prefix="hotel-read")
+# The coordinator may wait for leaf pages, so it must have its own pool.
+_occupancy = ThreadPoolExecutor(max_workers=2, thread_name_prefix="hotel-occupancy")
 _snapshot_lock = Lock()
 _snapshot: _DisplaySnapshot | None = None
 
 
-def _submit(fn, *args, **kwargs):
+def _submit(fn, *args, executor=_reads, **kwargs):
     # Only propagate the operation-scoped transport, never a user's identity.
     window = hotel_read_window.active.get()
 
@@ -187,7 +189,7 @@ def _submit(fn, *args, **kwargs):
         finally:
             hotel_read_window.active.reset(marker)
 
-    return _reads.submit(run)
+    return executor.submit(run)
 
 
 def _wait(future):
@@ -341,13 +343,13 @@ class BetterHotelHousekeepingClient:
                     records[str(item["id"])] = item
         return sorted(records.values(), key=lambda item: (str(item.get("arrival")), str(item["id"])))
 
-    def _apply_tag_colors(self, reservations: list[dict[str, Any]]) -> None:
+    def _apply_tag_colors(self, reservations: list[dict[str, Any]], catalog_read=None) -> None:
         tags = [tag for row in reservations for tag in (row.get("reservation_tag") or [])
                 if isinstance(tag, dict) and tag.get("id")]
         if not tags:
             return
         try:
-            catalog = self._list_pages("/res-tag", {})
+            catalog = _wait(catalog_read) if catalog_read else self._list_pages("/res-tag", {})
         except (BetterHotelHousekeepingError, TimeoutError):
             # Keep the room overview usable if the optional catalogue is unavailable.
             return
@@ -399,15 +401,48 @@ class BetterHotelHousekeepingClient:
         return self.build_overview(day, include_options=options, include_blocks=blocks, verified_room=room)
 
     def _inputs(self, day, today, options, blocks):
+        window = hotel_read_window.active.get()
         block_read = _submit(self.blocks_for_day, day) if blocks else None
+        # The optional color lookup used to extend the critical path after the final cursor.
+        catalog = _submit(self._list_pages, "/res-tag", {}) if window and blocks and options else None
         selected = self.reservations_for_day(day, include_options=True) if options else self.reservations_for_day(day)
-        current = ([item for item in selected if not _is_option(item)]
-                   if day == today else self.reservations_for_day(today))
-        self._apply_tag_colors(selected)
+        if day == today:
+            current = [item for item in selected if not _is_option(item)]
+        else:
+            current = self.reservations_for_day(today)
+        if catalog:
+            self._apply_tag_colors(selected, catalog)
+        else:
+            self._apply_tag_colors(selected)
         return selected, current, _wait(block_read) if block_read else []
 
+    @staticmethod
+    def _statuses(rows):
+        result = []
+        for raw in rows:
+            number = _room_number(raw.get("room_name"))
+            identifier = str(raw.get("room_id") or "").strip()
+            if number and identifier:
+                result.append({"room_id": identifier, "room_number": number, "floor": _floor_for_room(number),
+                               **_status_fields(raw)[0]})
+        if not result or len({r["room_id"] for r in result}) != len(result):
+            raise BetterHotelHousekeepingError("Stavy pokojů nelze jednoznačně ověřit.")
+        return sorted(result, key=lambda row: int(row["room_number"]))
+
+    def status_board(self):
+        def read(window):
+            return self.list_current_rooms()
+
+        try:
+            rows = hotel_read_window.live_boards.read(("status", id(self.settings)), read) if (
+                hotel_library.production()) else read(None)
+            return {"loaded_at": datetime.now(timezone.utc), "rooms": self._statuses(rows)}
+        except (better_hotel_mcp.BridgeError, TimeoutError) as error:
+            raise BetterHotelHousekeepingError("Stav pokojů nelze ověřit.") from error
+
     def build_overview(self, service_date: date, *, include_options: bool = False, include_blocks: bool = False,
-                       verified_room: dict[str, Any] | None = None, fresh: bool = False) -> dict[str, Any]:
+                       verified_room: dict[str, Any] | None = None, fresh: bool = False,
+                       progressive: bool = False) -> dict[str, Any]:
         global _snapshot
         started = monotonic()
         today = current_hotel_date()
@@ -418,16 +453,46 @@ class BetterHotelHousekeepingClient:
 
         if hotel_library.production() and verified_room is None:
             def load(window):
-                room_read = _submit(self.list_current_rooms)
-                if service_date == today and include_options and include_blocks:
-                    batch = hotel_read_window.day_inputs.read(window, today, inputs, fresh=fresh)
+                def read_states():
+                    rows = self.list_current_rooms()
+                    if window.live is not None and window.source != "recent":
+                        window.live.set_result(rows)
+                    return rows
+
+                room_read = _submit(read_states)
+                if include_options and include_blocks:
+                    if service_date == today:
+                        batch = hotel_read_window.day_inputs.read(window, today, inputs, fresh=fresh)
+                    else:
+                        # Keep the two dates independent. Neither one extends the other's age.
+                        live = _submit(hotel_read_window.day_inputs.read, window, today,
+                                       lambda: self._inputs(today, today, True, True),
+                                       fresh=fresh, executor=_occupancy)
+                        try:
+                            selected_stamp, selected, _, blocks = hotel_read_window.calendar_inputs.read(
+                                window, (service_date, today),
+                                lambda: self._inputs(service_date, service_date, True, True), fresh=fresh,
+                            )
+                        finally:
+                            occupancy_stamp, _, current, _ = _wait(live)
+                        batch = (min(selected_stamp, occupancy_stamp), selected, current, blocks)
                 else:
                     batch = (stamp, *inputs())
                 return (*batch, _wait(room_read))
 
             key = (id(self.settings), service_date, today, include_options, include_blocks, fresh)
             try:
-                stamp, selected, current, blocks, current_rooms = hotel_read_window.live_boards.read(key, load)
+                result = hotel_read_window.live_boards.read(key, load, progressive=progressive)
+                if isinstance(result, hotel_read_window.StatusPreview):
+                    if current_hotel_date() != today:
+                        raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
+                    return {"date": service_date, "loaded_at": datetime.now(timezone.utc),
+                            "pending_stays": True, "rooms": self._statuses(result.rows)}
+                stamp, selected, current, blocks, current_rooms = result
+                if service_date == today and include_options and include_blocks and not fresh:
+                    age = (datetime.now(timezone.utc) - stamp).total_seconds()
+                    if age >= RENEW_AFTER:
+                        prepare_today()
                 if current_hotel_date() != today:
                     raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
             except (better_hotel_mcp.BridgeError, TimeoutError) as error:
@@ -522,8 +587,11 @@ _prepare_lock = Lock()
 _prepared_at = None
 
 
+RENEW_AFTER = 31
+
+
 def prepare_today():
-    """Only on opening the authorized summary. Queue at most one speculative day read."""
+    """Refresh ahead on authorized activity. No timer, polling or reads for idle clients."""
     global _prepared_at
     if not hotel_library.production():
         return
@@ -531,8 +599,8 @@ def prepare_today():
     cache = hotel_read_window.day_inputs
     now = monotonic()
     with _prepare_lock, cache.lock:
-        if (_prepared_at is not None and now - _prepared_at < hotel_read_window.MAX_AGE
-                or cache.pending or cache.last and now - cache.last[1] < hotel_read_window.MAX_AGE):
+        if (_prepared_at is not None and now - _prepared_at < RENEW_AFTER
+                or cache.pending or cache.last and cache.last[0][1] == today and now - cache.last[1] < RENEW_AFTER):
             return
         _prepared_at = now
 
@@ -541,7 +609,8 @@ def prepare_today():
         try:
             client = BetterHotelHousekeepingClient(get_settings())
             with hotel_read_window.overview_session(component="housekeeping_prepare") as window:
-                cache.read(window, today, lambda: client._inputs(today, today, True, True), fresh=False)
+                cache.read(window, today, lambda: client._inputs(today, today, True, True),
+                           fresh=False, max_age=RENEW_AFTER)
         except Exception as error:
             hotel_read_window.log.warning("hotel.overview.prepare", extra={"context": {
                 "code": better_hotel_mcp.failure_kind(error),
