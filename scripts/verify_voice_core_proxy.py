@@ -226,15 +226,28 @@ def main():
             rows = access_rows()
             assert len(rows) - before == len(marked_paths), "Expected one host access row per marked request"
             expected_fields = {"component", "request_id", "method", "route", "status", "bytes", "seconds",
-                               "at", "epoch", "pid", "connection", "sequence", "upstream", "connect", "header", "response"}
+                               "at", "epoch", "pid", "connection", "sequence", "upstream", "connect", "header", "response",
+                               "completion", "gzip"}
             assert all(set(row) == expected_fields for row in rows)
+            assert all(row["completion"] == "OK" for row in rows)
+            # Exercise the actual location and both arms of the access map.
+            # Even a denied MCP read has a transfer record, OAuth metadata does not.
+            before_rpc = len(access_rows())
+            assert request("/mcp?probe=" + query_marker, referer)[0] == 401
+            assert request("/.well-known/oauth-protected-resource/mcp?probe=" + query_marker, referer)[0] == 200
+            time.sleep(.1)
+            rpc = access_rows()[before_rpc:]
+            assert len(rpc) == 1 and rpc[0]["route"] == "mcp" and rpc[0]["status"] == 401
+            assert rpc[0]["completion"] == "OK" and rpc[0]["bytes"] > 0
+            assert set(rpc[0]) == expected_fields
+            assert query_marker not in json.dumps(rpc) and ref_marker not in json.dumps(rpc)
             raw = json.dumps(rows)
             assert query_marker not in raw and ref_marker not in raw and "?" not in raw
             for service in ["admin", "web"]:
                 logs = docker_logs(prefix + "-" + service)
                 assert not re.search(r'"(?:GET|POST|HEAD) .+ HTTP/\d', logs), (service, "Frontend access row found")
                 assert query_marker not in logs and ref_marker not in logs
-            before = len(rows)
+            before = len(access_rows())
             for path in ["/health", "/healthz", "/backend-health", "/ready"]:
                 assert request(path + "?probe=" + query_marker, referer)[0] == 200, path
             time.sleep(.1)
