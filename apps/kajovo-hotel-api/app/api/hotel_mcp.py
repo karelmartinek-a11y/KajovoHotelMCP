@@ -580,7 +580,8 @@ class HotelMCP:
         evidence = reception_proof.set(proofs[0] if len(proofs) == 1 else None)
         bound = principal.set(actor)
         try:
-            await self.transport(scope, receive, send)
+            from app.api.hotel_mcp_http import dispatch
+            await dispatch(self.transport, scope, receive, send, get_settings().app_version)
         finally:
             principal.reset(bound)
             reception_proof.reset(evidence)

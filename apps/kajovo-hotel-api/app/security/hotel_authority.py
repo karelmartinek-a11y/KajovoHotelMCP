@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+
 ORIGIN = "https://kajovocml.hcasc.cz"
 RESOURCE = ORIGIN + "/mcp"
 CLIENT = "kajovohotel-access"
@@ -39,9 +40,10 @@ async def _token(http):
 
 
 async def decision(actor: str, subject: str | None = None, *, binding=None) -> dict:
+    from app.security.hotel_library import tls_context
     global _cached
     try:
-        async with asyncio.timeout(5), httpx.AsyncClient(timeout=3, follow_redirects=False, trust_env=False) as http:
+        async with asyncio.timeout(5), httpx.AsyncClient(timeout=3, follow_redirects=False, trust_env=False, verify=tls_context()) as http:
             http.headers["Authorization"] = "Bearer " + await _token(http)
             if binding:
                 http.headers["X-CML-Reception-Proof"] = binding[0]

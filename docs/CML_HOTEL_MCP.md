@@ -112,3 +112,15 @@ revizi. Neopakuje rozhodnutí o žádosti, chyby oprávnění ani 429.
 V přístupovém logu brány sleduj u cesty mcp také počet bajtů a completion.
 Hodnota OK potvrzuje dokončení požadavku na bráně. Přijetí výsledku
 konektorem vyžaduje samostatný důkaz od klienta.
+
+### MCP s metadaty požadavku
+
+Pro 2026-07-28 použij server/discover, tools/list, tools/call nebo ping.
+Každý požadavek vyžaduje novou kontrolu identity a oprávnění. Přenes
+MCP-Protocol-Version a Mcp-Method shodně s obsahem, u volání též Mcp-Name.
+V params._meta musí být io.modelcontextprotocol/protocolVersion a
+io.modelcontextprotocol/clientCapabilities. Odpovědi katalogu jsou soukromé
+s ttlMs 0. Předání do CML a jeho potvrzení zůstává stejné pro obě verze.
+Adaptér ověřuje obálku, vlastní volání a seznam prochází přes původní
+FastMCP SDK. Klient 2025-11-25 dál používá initialize. Při změnách ověř
+všechny tři režimy oficiálního klienta 2.3 v izolovaném prostředí.

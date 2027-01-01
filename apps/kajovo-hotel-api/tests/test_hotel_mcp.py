@@ -1933,3 +1933,66 @@ def test_navigation_prepares_only_for_authorized_actor(hotel_mcp_app, monkeypatc
             assert (await http.get(target)).status_code == 200 and calls == [1]
 
     asyncio.run(run())
+
+
+def test_per_request_sdk_binding_with_real_grants(hotel_mcp_app):
+    from app.api.hotel_mcp_http import PREFIX, VERSION
+    from app.security import hotel_oauth
+    app, _, factory = hotel_mcp_app
+    meta = {PREFIX+"protocolVersion": VERSION, PREFIX+"clientCapabilities": {},
+            PREFIX+"clientInfo": {"name": "integration", "version": "1"}}
+
+    async def run():
+        token = _chat_session(factory)
+        restricted = _chat_session(factory, scopes=["breakfast:read"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN) as http,
+        ):
+            async def rpc(method, args=None, *, extra=None, token=token):
+                value = {"_meta": meta, **(args or {})}
+                headers = {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream",
+                           "Mcp-Method": method, "MCP-Protocol-Version": VERSION}
+                if method == "tools/call":
+                    headers["Mcp-Name"] = value["name"]
+                return await http.post("/mcp", headers={**headers, **(extra or {})}, json={
+                    "jsonrpc": "2.0", "id": 29, "method": method, "params": value,
+                })
+            discovery = await rpc("server/discover")
+            assert discovery.status_code == 200 and discovery.json()["id"] == 29
+            result = discovery.json()["result"]
+            assert VERSION in result["supportedVersions"] and "tools" in result["capabilities"]
+            assert result["ttlMs"] == 0 and result["cacheScope"] == "private"
+            assert result["_meta"][PREFIX+"serverInfo"]["name"] == "KájovoHotel"
+            listing, limited = await asyncio.gather(rpc("tools/list"), rpc("tools/list", token=restricted))
+            def names(reply):
+                return {item["name"] for item in reply.json()["result"]["tools"]}
+            assert "housekeeping_board_list" in names(listing) - names(limited)
+            assert "breakfast_service_list" in names(limited)
+            args = {"name": "breakfast_service_list", "arguments": {"day": DAY.isoformat(), "limit": 40}}
+            call = await rpc("tools/call", args)
+            value = call.json()["result"]
+            assert value["resultType"] == "complete" and not value["isError"]
+            assert json.loads(value["content"][0]["text"]) == value["structuredContent"]
+            assert value["structuredContent"]["summary"]["total_orders"] == 2
+            denied = await rpc("tools/call", {"name": "housekeeping_status_list"}, token=restricted)
+            assert denied.json()["result"]["isError"]
+            guarded = await rpc("tools/call", {"name": "hotel_process_log_get", "arguments": {}})
+            assert guarded.json()["result"]["structuredContent"]["performed"] is False
+            for extra in ({"Mcp-Name": "hotel_smtp_test"}, {"Mcp-Method": "tools/list"},
+                          {"MCP-Protocol-Version": "2025-11-25"}):
+                bad = await rpc("tools/call", args, extra=extra)
+                assert bad.status_code == 400 and bad.json()["error"]["code"] == -32020
+            for bad in ({}, {**meta, PREFIX+"clientInfo": {}}, {**meta, PREFIX+"logLevel": "bad"}):
+                response = await rpc("tools/list", {"_meta": bad})
+                assert response.status_code == 400 and response.json()["error"]["code"] == -32602
+            assert (await rpc("initialize")).status_code == 404
+            assert (await rpc("tools/list", extra={"Origin": "https://foreign.invalid"})).status_code == 403
+            assert (await rpc("tools/list", extra={"Host": "foreign.invalid"})).status_code == 400
+            assert (await rpc("tools/list", {"cursor": "a" * 65537})).status_code == 413
+            assert (await rpc("tools/list", token="not-authorized")).status_code == 401
+            with factory.begin() as db:
+                db.execute(hotel_oauth.delete(hotel_oauth.HotelOAuthGrant))
+            assert (await rpc("tools/call", args)).status_code == 401
+
+    asyncio.run(run())
