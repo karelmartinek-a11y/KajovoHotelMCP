@@ -466,3 +466,5 @@ Při změně přehledu ověř samostatný výpis stavů bez osobních údajů i 
 U předání ChatGPT ověř všech třináct funkcí ve dvou relacích oficiálního klienta SDK. Ponech izolované adaptéry zpráv a světel. Podepsaný vlastník výslovně schvaluje konkrétní parametry i předání odpovědi. Otestuj záměnu připojení, MailAI, užší souhlas, dvojí kontrolu, odvolání přístupu a souběh. Při změnách pokojů ověř současný i starší privátní katalog BetterHotelu, devět skupin a neúplná data.
 
 Ověř, že čekající žádost vrací strukturované performed=false a nový chat ji nezamění za chybu argumentů nebo úspěšný zápis. Při měření z klienta zahrň všechny stránky a zvlášť nové čtení pokojů.
+
+Při změně stavu pokoje před zápisem ukonči obě čtení. Po zápisu použij novou relaci a ověř cílový stav. Zkoušej skutečným SDK s izolovaným protějškem i ztrátu potvrzení, nesouhlas čtení a souběh. Ověř v dialogu předání žádosti také obsah náhledu bez chybějících hodnot.

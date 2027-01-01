@@ -116,7 +116,7 @@ function requestPanel(review,tools){
    };
    detail.replaceChildren(el('strong',{},tool.name),el('p',{},tool.description),
     el('pre',{class:'mcp-arguments',dir:'ltr'},JSON.stringify(data.arguments,null,2)),
-    smtp?el('label',{class:'field'},t('Nové heslo SMTP'),password):null,
+    ...(smtp?[el('label',{class:'field'},t('Nové heslo SMTP'),password)]:[]),
     el('div',{class:'actions'},button(t('Odmítnout žádost'),()=>decide('cancel')),
      button(t('Provést a předat výsledek do ChatGPT'),()=>decide('execute'),'primary')));
   }catch{if(start===turn)detail.replaceChildren(warn());}

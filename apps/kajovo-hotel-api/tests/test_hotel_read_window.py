@@ -39,6 +39,8 @@ def peer(monkeypatch, request):
             return {"verification": {"tool": bridge.READ}, "data": [],
                     "meta": {"format": "hotel-stay-board/1", "groups": groups,
                              "has_more": scene["broken"], "day": start}}
+        if dataset == "statuses":
+            rows = [{"id": key, "name": rooms.STATUS_NAMES[key]} for key in ("dirty", "clean")]
         if dataset == "rooms" and scene["broken"]:
             return {"verification": {"tool": "wrong"}}
         if dataset == "rooms" and cursor == "next":
@@ -49,8 +51,17 @@ def peer(monkeypatch, request):
 
     if getattr(request, "param", None) == "batch":
         from typing import Literal
-        hotel_operations_page.__annotations__["dataset"] = Literal["rooms", "tags", "blocks", "stay_board", "stays"]
+        hotel_operations_page.__annotations__["dataset"] = Literal["rooms", "tags", "blocks", "stay_board", "stays", "statuses"]
     server.tool()(hotel_operations_page)
+
+    @server.tool()
+    async def hotel_room_status_update(request_id: str, room_id: str, status_id: str) -> dict[str, object]:
+        stats["writes"] += 1
+        if not scene.get("ignore"):
+            scene["status"] = status_id
+        if scene.get("lost"):
+            raise ValueError("acknowledgement lost")
+        return {"verification": {"tool": bridge.WRITE}, "meta": {"action": "updated"}}
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -402,3 +413,53 @@ def test_sdk_board_negotiation_and_incomplete_day(peer):
     with window.overview_session(), pytest.raises(rooms.BetterHotelHousekeepingError):
         client.reservations_for_day(day, include_options=True)
     assert stats["stay_board"] == 2 and not stats["stays"]
+
+
+@pytest.mark.parametrize("peer", ["batch"], indirect=True)
+def test_status_change_uses_fresh_read_windows_and_single_write(peer, monkeypatch):
+    scene, stats = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    started = []
+    initialize = window.Window.initialize
+
+    async def observe(self):
+        started.append(self)
+        await initialize(self)
+
+    monkeypatch.setattr(window.Window, "initialize", observe)
+    updated = client.update_room_status("101", "clean", expected_status_key="dirty")
+    assert updated["room_status"]["id"] == "clean"
+    assert stats["writes"] == 1 and stats["rooms"] == 4 and stats["statuses"] == 1
+    assert len(started) == 2 and started[0] is not started[1]
+    assert [w.pages for w in started] == [3, 2]
+    assert window.active.get() is None
+    with pytest.raises(rooms.HousekeepingRoomStatusConflict):
+        client.update_room_status("101", "dirty", expected_status_key="dirty")
+    assert stats["writes"] == 1
+    scene["ignore"] = True
+    with pytest.raises(rooms.BetterHotelHousekeepingError):
+        client.update_room_status("101", "dirty", expected_status_key="clean")
+    assert stats["writes"] == 2
+    scene.update(ignore=False, lost=True)
+    with pytest.raises(rooms.BetterHotelHousekeepingError):
+        client.update_room_status("101", "dirty", expected_status_key="clean")
+    assert stats["writes"] == 3 and scene["status"] == "dirty" and window.active.get() is None
+    scene["broken"] = True
+    with pytest.raises(rooms.BetterHotelHousekeepingError):
+        client.update_room_status("101", "clean", expected_status_key="dirty")
+    assert stats["writes"] == 3
+
+
+@pytest.mark.parametrize("peer", ["batch"], indirect=True)
+def test_standalone_confirmation_and_expired_display_use_one_board(peer, monkeypatch):
+    scene, stats = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    day = rooms.current_hotel_date()
+    assert client.reservations_for_day(day, include_options=True) == []
+    assert stats["stay_board"] == 1 and stats["stays"] == 0
+    monkeypatch.setattr(rooms, "_snapshot", None)
+    actual = {"room_id": "101", "room_name": "101",
+              "room_status": {"id": "clean", "name": rooms.STATUS_NAMES["clean"]}}
+    row = client.verified_overview(actual, day, True, True)["rooms"][0]
+    assert row["housekeeping_status_key"] == "clean"
+    assert stats["stay_board"] == 2 and not stats["rooms"] and not stats["stays"]

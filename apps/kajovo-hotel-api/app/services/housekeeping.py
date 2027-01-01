@@ -297,6 +297,25 @@ class BetterHotelHousekeepingClient:
                 deduplicated[reservation_id] = reservation
         return list(deduplicated.values())
 
+    def _read_batch(self, component, read):
+        """Bound each verification separately. Never carry a session across a PATCH."""
+        if not hotel_library.production() or hotel_read_window.active.get():
+            return read()
+        try:
+            with hotel_read_window.overview_session(component=component):
+                return read()
+        except (better_hotel_mcp.BridgeError, TimeoutError) as error:
+            raise BetterHotelHousekeepingError("Stav v Better Hotelu nelze ověřit.") from error
+
+    def _status_inputs(self):
+        before = _submit(self.list_current_rooms)
+        try:
+            statuses = self.list_room_statuses()
+        finally:
+            # Join both reads before their common SDK transport is released.
+            current = _wait(before)
+        return statuses, current
+
     def update_room_status(
         self,
         room_id: str,
@@ -309,8 +328,7 @@ class BetterHotelHousekeepingClient:
         if not expected_name:
             raise BetterHotelHousekeepingError("Neznámý cílový stav pokoje.")
         # No write is issued until both independent checks succeed.
-        before = _submit(self.list_current_rooms)
-        statuses = self.list_room_statuses()
+        statuses, rooms_before_update = self._read_batch("housekeeping_before_change", self._status_inputs)
         matches = [item for item in statuses if str(item.get("name") or "").strip() == expected_name]
         if len(matches) != 1:
             raise BetterHotelHousekeepingError(f"Stav {expected_name!r} není v Better Hotel číselníku jednoznačný.")
@@ -326,7 +344,6 @@ class BetterHotelHousekeepingClient:
             if len(expected_matches) != 1 or not str(expected_matches[0].get("id") or "").strip():
                 raise BetterHotelHousekeepingError(f"Očekávaný stav {expected_name_before_update!r} není v Better Hotel číselníku jednoznačný.")
             expected_status_id = str(expected_matches[0]["id"]).strip()
-        rooms_before_update = before.result()
         room_matches = [item for item in rooms_before_update if str(item.get("room_id") or "").strip() == room_id]
         if len(room_matches) != 1:
             raise BetterHotelHousekeepingError("Pokoj nelze před zápisem jednoznačně ověřit.")
@@ -351,7 +368,7 @@ class BetterHotelHousekeepingClient:
         meta = _require_dict(payload.get("meta") or {}, label="meta")
         if meta.get("action") not in {None, "updated"}:
             raise BetterHotelHousekeepingError("Better Hotel nepotvrdil aktualizaci pokoje.")
-        rooms_after_update = self.list_current_rooms()
+        rooms_after_update = self._read_batch("housekeeping_after_change", self.list_current_rooms)
         room_matches = [item for item in rooms_after_update if str(item.get("room_id") or "").strip() == room_id]
         if len(room_matches) != 1:
             raise BetterHotelHousekeepingError("Aktualizovaný pokoj nelze po zápisu jednoznačně ověřit.")
@@ -364,6 +381,11 @@ class BetterHotelHousekeepingClient:
         return {**room_matches[0], "_verified_change_at": entered_at}
 
     def reservations_for_day(self, day: date, *, include_options: bool = False) -> list[dict[str, Any]]:
+        if hotel_library.production() and not hotel_read_window.active.get():
+            return self._read_batch("housekeeping_stays", lambda: self._day_records(day, include_options))
+        return self._day_records(day, include_options)
+
+    def _day_records(self, day: date, include_options: bool) -> list[dict[str, Any]]:
         records: dict[str, dict[str, Any]] = {}
         states = ["confirmed", "checked_out", "waiting"] if include_options else ["confirmed", "checked_out"]
         filters = [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]
@@ -439,7 +461,10 @@ class BetterHotelHousekeepingClient:
                     updated["operational_state"] = "checkout_departed_clean" if clean else "checkout_departed_dirty"
                 return {"date": day, "occupancy_date": today, "loaded_at": datetime.now(timezone.utc),
                         "housekeeping_status_is_current": True, "rooms": [updated]}
-        return self.build_overview(day, include_options=options, include_blocks=blocks, verified_room=room)
+        return self._read_batch(
+            "housekeeping_rebuild",
+            lambda: self.build_overview(day, include_options=options, include_blocks=blocks, verified_room=room),
+        )
 
     def _inputs(self, day, today, options, blocks):
         window = hotel_read_window.active.get()
