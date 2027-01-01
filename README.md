@@ -77,3 +77,5 @@ V Hotelu otevři Přehled a Nástroje MCP. Zobrazí se nabídka podepsané relac
 Otevření Přehledu pro roli s přístupem k pokojům připraví podklady na dnešek. Při otevření pokojů se načte živý stav. Obnovit vyžádá i aktuální pobyty a blokace, včetně případu, kdy už běží automatická obnova.
 
 Pokud ještě probíhá ověření pobytů, můžeš už pracovat se stavy úklidu. S určením obsazenosti počkej na dokončení. V Nástrojích MCP použij **Stav pokojů** nebo v klientu `housekeeping_status_list` bez argumentů. Pro celý přehled včetně pobytů použij `housekeeping_board_list`.
+
+Pokoje používají ověřené [skupinové načítání dne](docs/HOTEL_PARITA.md#úplný-den-a-vlastnická-relace). Pro nastavení, provozní protokol a světla z ChatGPT postupuj podle [jednorázového potvrzení v CML](docs/CML_HOTEL_MCP.md#jednorázové-žádosti-chatgpt).

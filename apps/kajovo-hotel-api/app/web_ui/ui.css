@@ -274,10 +274,11 @@ html[lang=ml] .breakfast-room-link{white-space:nowrap;min-width:max-content}
 .room-phase{font-size:12px;line-height:1.2;color:inherit;overflow-wrap:anywhere;margin-inline-start:auto}
 .room-phase[hidden]{display:none}
 @media(max-width:480px){.room-phase{font-size:10px;max-width:40%}.room-pending-label{font-size:10px}}
+.mcp-arguments{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate;background:var(--surface,#f2f5f8);padding:.75rem;color:#10243b}
 /* CML release */
 @media screen {
   html::after {
-    content: "KájovoHotel v.2027.01.01.14.30.beta";
+    content: "KájovoHotel v.2027.01.01.15.27.beta";
     position: fixed;
     right: max(5px, env(safe-area-inset-right, 0px));
     bottom: max(4px, env(safe-area-inset-bottom, 0px));

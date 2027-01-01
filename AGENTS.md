@@ -462,3 +462,5 @@ Dnešní úplný přehled sdílí nejvýše 45 sekund pouze podklady pobytů a b
 Při změně načítání ověř souběh 32 přehledů, oddělení po zápisu, omezenou přípravu dne jen pro aktivní roli s právem číst pokoje a překryv automatické a ruční obnovy v obou prohlížečích. Nesdílej dokončené stavy pokojů.
 
 Při změně přehledu ověř samostatný výpis stavů bez osobních údajů i úplný přehled. Neznámá obsazenost nesmí vypadat jako volný pokoj. V obou prohlížečích ověř zachování pozice při doplnění pobytů i po zápisu. V testech ASGI zachovej životní cyklus aplikace a izolaci stavu požadavků.
+
+U předání ChatGPT ověř všech třináct funkcí ve dvou relacích oficiálního klienta SDK. Ponech izolované adaptéry zpráv a světel. Podepsaný vlastník výslovně schvaluje konkrétní parametry i předání odpovědi. Otestuj záměnu připojení, MailAI, užší souhlas, dvojí kontrolu, odvolání přístupu a souběh. Při změnách pokojů ověř současný i starší privátní katalog BetterHotelu, devět skupin a neúplná data.

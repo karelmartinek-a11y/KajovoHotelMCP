@@ -17,12 +17,11 @@ from app.services import housekeeping as rooms
 
 
 @pytest.fixture
-def peer(monkeypatch):
+def peer(monkeypatch, request):
     server = FastMCP("read-peer", stateless_http=True, json_response=True)
     stats = Counter()
     scene = dict(status="dirty", broken=False)
 
-    @server.tool()
     async def hotel_operations_page(dataset: str, cursor: str | None = None, start: str | None = None,
                                     end: str | None = None, state: str | None = None,
                                     range_type: str | None = None) -> dict[str, object]:
@@ -33,6 +32,13 @@ def peer(monkeypatch):
         stats["active"] -= 1
         more = dataset == "rooms" and cursor is None
         rows = []
+        if dataset == "stay_board":
+            groups = [{"range_type": kind, "state": s, "indices": [], "strategy": "single"}
+                      for kind in ("intersect", "departure", "arrival")
+                      for s in ("confirmed", "checked_out", "waiting")]
+            return {"verification": {"tool": bridge.READ}, "data": [],
+                    "meta": {"format": "hotel-stay-board/1", "groups": groups,
+                             "has_more": scene["broken"], "day": start}}
         if dataset == "rooms" and scene["broken"]:
             return {"verification": {"tool": "wrong"}}
         if dataset == "rooms" and cursor == "next":
@@ -40,6 +46,11 @@ def peer(monkeypatch):
                      "room_status": {"id": scene["status"], "name": rooms.STATUS_NAMES[scene["status"]]}}]
         return {"verification": {"tool": bridge.READ}, "data": rows,
                 "meta": {"has_more": more, "cursor": "next" if more else None}}
+
+    if getattr(request, "param", None) == "batch":
+        from typing import Literal
+        hotel_operations_page.__annotations__["dataset"] = Literal["rooms", "tags", "blocks", "stay_board", "stays"]
+    server.tool()(hotel_operations_page)
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -327,3 +338,67 @@ def test_refresh_ahead_never_hides_an_expired_day_or_explicit_refresh(monkeypatc
             finish.set()
         assert task.result() == explicit.result() == expired.result()
     assert not cache.preparing and not cache.pending
+
+
+def test_negotiated_stay_board_validates_groups_and_preserves_precedence(peer, monkeypatch):
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from app.config import get_settings
+    day = rooms.current_hotel_date()
+    daystr = day.isoformat()
+    filters = [(kind, state) for kind in ("intersect", "departure", "arrival")
+               for state in ("confirmed", "checked_out", "waiting")]
+    groups = [dict(range_type=k, state=s, indices=[], strategy="single") for k, s in filters]
+    groups[0].update(indices=[0], strategy="room_types")
+    groups[4].update(indices=[1])
+    groups[8].update(indices=[2, 3])
+    raw = dict(id="1", arrival=daystr, departure=daystr, label="before")
+    payload = dict(data=[raw, dict(raw, label="after"), dict(raw, id="2", reservation_status={"name": "Opce"}),
+                         dict(raw, id="3")], meta=dict(format="hotel-stay-board/1", has_more=False,
+                                                     groups=groups, day=daystr))
+    current = SimpleNamespace(stay_board=True, strategies=[])
+    client = rooms.BetterHotelHousekeepingClient(get_settings())
+    seen = []
+
+    def request(path, query):
+        seen.append((path, query))
+        return deepcopy(payload)
+
+    monkeypatch.setattr(client, "_request_json", request)
+    token = window.active.set(current)
+    try:
+        result = client.reservations_for_day(day, include_options=True)
+        assert [(r["id"], r["label"]) for r in result] == [("1", "after"), ("2", "before")]
+        assert seen == [("/stay-board", {"day": daystr})] and current.strategies == ["room_types"]
+        for alter in (
+            lambda p: p["meta"].update(day="bad"),
+            lambda p: p["meta"].update(has_more=True),
+            lambda p: p["meta"].update(problems=["incomplete"]),
+            lambda p: p["meta"]["groups"].pop(),
+            lambda p: p["meta"]["groups"].reverse(),
+            lambda p: p["meta"]["groups"][1].update(indices=[True]),
+            lambda p: p["meta"]["groups"][1].update(indices=[-1]),
+            lambda p: p["meta"]["groups"][1].update(indices=[99]),
+            lambda p: p["meta"]["groups"][1].update(indices=[0, 1]),
+            lambda p: p["data"].append(raw),
+        ):
+            broken = deepcopy(payload)
+            alter(broken)
+            with pytest.raises(rooms.BetterHotelHousekeepingError):
+                rooms._checked_groups(broken, day, filters, current)
+    finally:
+        window.active.reset(token)
+
+
+@pytest.mark.parametrize("peer", ["batch"], indirect=True)
+def test_sdk_board_negotiation_and_incomplete_day(peer):
+    scene, stats = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    day = rooms.current_hotel_date()
+    result = client.build_overview(day, include_options=True, include_blocks=True, fresh=True)
+    assert result["rooms"][0]["housekeeping_status_key"] == "dirty"
+    assert stats["stay_board"] == 1 and not stats["stays"]
+    scene["broken"] = True
+    with window.overview_session(), pytest.raises(rooms.BetterHotelHousekeepingError):
+        client.reservations_for_day(day, include_options=True)
+    assert stats["stay_board"] == 2 and not stats["stays"]

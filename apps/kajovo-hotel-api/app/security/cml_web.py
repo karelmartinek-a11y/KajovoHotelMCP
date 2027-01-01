@@ -192,6 +192,13 @@ class CmlWebBoundary:
                 await JSONResponse(cards.model_dump(mode='json'), headers={'Cache-Control': 'no-store'})(scope, receive, send)
                 return
             if suffix == 'identity':
+                # Overlap the first authenticated navigation with preparation.
+                # This never reads or caches the current housekeeping states.
+                if (self.audience == 'hotel' and scope['method'] == 'GET'
+                        and parse_qs(query).get('lighting') == ['defer']
+                        and 'housekeeping:read' in identity['public'].get('permissions', [])):
+                    from app.services.housekeeping import prepare_today
+                    prepare_today()
                 if self.audience == 'hotel' and 'breakfast:write' in identity['public'].get('permissions', []):
                     from app.services.breakfast.lighting import configured
                     if parse_qs(query).get('lighting') == ['defer']:

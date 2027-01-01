@@ -1482,7 +1482,7 @@ def test_complete_catalog_and_profile_boundaries(monkeypatch):
         "hotel_process_log_get",
     }
     assert declarations - member - admin_tools == {
-        "hotel_process_log_get",
+        "hotel_process_log_get", "hotel_cml_request_review",
         "reception_panel", "reception_service_context", "reception_contact",
         "reception_diet", "reception_receipt",
     }
@@ -1681,5 +1681,243 @@ def test_settings_are_confined_to_signed_cml_and_current_write_grant(hotel_mcp_a
             assert cards["breakfast_today"] is not None
             assert cards["new_lost_found"] is None and not cards["warehouses"]
             assert "guest_name" not in response.text
+
+    asyncio.run(run())
+
+
+def _chat_session(factory, callbacks=None, scopes=None):
+    from app.security import hotel_oauth as oauth
+    key = str(uuid.uuid4())
+    with factory.begin() as db:
+        db.add(oauth.HotelOAuthClient(id=key, created_at=1, payload={
+            "client_id": key, "redirect_uris": callbacks or [CALLBACK],
+        }))
+        db.flush()
+        return oauth._put(db, "access", key, 3600, {
+            "client_id": key, "scopes": list(scopes or oauth.SCOPES),
+            "resource": RESOURCE, "subject": oauth.OWNER, "epoch": 1,
+        })
+
+
+def test_chat_owner_bridge_over_both_transports(hotel_mcp_app, monkeypatch):
+    from app.security import hotel_oauth as oauth
+    from app.services import hotel_approvals as approvals
+    from app.api.routes import settings
+    from app.api.schemas import SmtpTestEmailResponse
+
+    app, key, factory = hotel_mcp_app
+    attempts = []
+
+    def fake_mail(payload, db):
+        attempts.append(payload.recipient)
+        return SmtpTestEmailResponse(connected=True, send_attempted=True,
+                                     message="accepted", delivery_mode="smtp")
+
+    monkeypatch.setattr(settings, "test_smtp_email", fake_mail)
+    monkeypatch.setattr("app.services.breakfast.lighting.configured", lambda: True)
+    from app.services.breakfast import lighting
+    from app.services import better_hotel_mcp
+    from app.api.routes import breakfast_whatsapp
+
+    lights = []
+
+    async def simulate(config, arguments):
+        if arguments["operation"] == "set":
+            lights.append(arguments["actor"])
+            return {"active": True, "status": "ready", "revision": 6}
+        return {"active": False, "status": "ready", "revision": 5}
+
+    monkeypatch.setattr(lighting, "load_config", lambda: {})
+    monkeypatch.setattr(lighting, "smart_lighting", simulate)
+    monkeypatch.setattr(breakfast_whatsapp, "configured", lambda: True)
+    monkeypatch.setattr(breakfast_whatsapp, "fetch_plan", lambda db, day: 14)
+    monkeypatch.setattr(better_hotel_mcp, "configured", lambda: False)
+    token = _chat_session(factory)
+    other = _chat_session(factory)
+    mailai = _chat_session(factory, [oauth.MAILAI_CALLBACK, CALLBACK])
+    limited = _chat_session(factory, scopes=[BREAKFAST_READ])
+
+    async def run():
+        auth = SignedFixtureMember(key, ["hotel.breakfast"])
+        member = auth.claims
+        owner = {"authzPolicy": "owner-no-additional-prompts/1"}
+        auth.claims = owner
+
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, auth=auth) as http,
+            streamable_http_client(ORIGIN + "/cml-web/mcp", http_client=http) as (read, write, *_),
+            ClientSession(read, write) as signed_sdk,
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN,
+                              headers={"Authorization": "Bearer " + token}) as chat_http,
+            streamable_http_client(RESOURCE, http_client=chat_http) as (rd, wr, *_),
+            ClientSession(rd, wr) as chat,
+        ):
+            await signed_sdk.initialize()
+            await chat.initialize()
+            direct = {t.name for t in (await chat.list_tools()).tools}
+            full = {t.name for t in (await signed_sdk.list_tools()).tools}
+            assert direct == full - {approvals.REVIEW}
+            assert approvals.GUARDED <= direct
+
+            def switch(token):
+                chat_http.headers["Authorization"] = "Bearer " + token
+
+            async def submit(name, args):
+                reply = await chat.call_tool(name, args)
+                assert reply.isError
+                return str(uuid.UUID(reply.content[0].text.split("hotel_cml_approval_required ")[1].split()[0]))
+
+            async def check(ref, action="inspect", confirmation=None, ok=True, **kwargs):
+                reply = await signed_sdk.call_tool(approvals.REVIEW, {
+                    "ref": ref, "action": action, "confirmation": confirmation,
+                }, **kwargs)
+                assert reply.isError is not ok, reply.content
+                return reply.structuredContent
+
+            name = "hotel_process_log_get"
+            ref = await submit(name, {})
+            assert await submit(name, {}) == ref
+            assert (await chat.call_tool(approvals.REVIEW, {"ref": ref, "action": "inspect"})).isError
+            auth.claims = member
+            await check(ref, ok=False)
+            auth.claims = owner
+            first = await check(ref)
+            assert first["tool"] == name and first["arguments"] == {}
+            second = await check(ref)
+            await check(ref, "execute", first["confirmation"], ok=False)
+            await check(ref, "execute", ok=False)
+            assert (await check(ref, "execute", second["confirmation"]))["state"] == "completed"
+            await check(ref, "execute", second["confirmation"], ok=False)
+            switch(other)
+            assert await submit(name, {}) != ref
+            switch(token)
+            result = await chat.call_tool(name, {})
+            assert not result.isError and result.structuredContent["href"].endswith("/process-log")
+            assert await submit(name, {}) != ref
+            for value in (mailai, limited):
+                switch(value)
+                assert not approvals.GUARDED.intersection(t.name for t in (await chat.list_tools()).tools)
+                assert (await chat.call_tool(name, {})).isError
+            switch(token)
+            async def approved(tool, args=None, **kwargs):
+                args = args or {}
+                rid = await submit(tool, args)
+                review = await check(rid)
+                assert review["arguments"] == args
+                if tool == "breakfast_lighting_set":
+                    assert not lights
+                await check(rid, "execute", review["confirmation"], **kwargs)
+                answer = await chat.call_tool(tool, args)
+                assert not answer.isError, answer.content
+                if "operation_id" in args:
+                    assert answer.structuredContent["state"] == "completed", tool
+                return answer.structuredContent
+
+            await approved("hotel_breakfast_sync_get")
+            assert (await approved("hotel_breakfast_imports_list"))["result"] == []
+            assert (await approved("hotel_whatsapp_preview"))["breakfast_count"] == 14
+            assert (await approved("hotel_whatsapp_get"))["revision"] == 0
+            await approved("hotel_whatsapp_set", {"operation_id": str(uuid.uuid4()), "schedule": {
+                "enabled": False, "send_time": "17:59", "recipients": [], "revision": 0,
+            }})
+            assert (await approved("hotel_whatsapp_get"))["revision"] == 1
+            await approved("hotel_smtp_status")
+            secret = str(uuid.uuid4())
+            connection = dict(operation_id=str(uuid.uuid4()), from_email="sender@example.invalid",
+                              host="smtp.example.invalid", username="test", port=587, use_tls=True, use_ssl=False)
+            result = await approved("hotel_smtp_configure", connection, meta={"hcasc.cz/smtpPassword": secret})
+            assert secret not in str(result)
+            await approved("hotel_smtp_sender_set", dict(operation_id=str(uuid.uuid4()), from_email="two@example.invalid"))
+            actual = await approved("hotel_smtp_get")
+            assert actual["from_email"] == "two@example.invalid" and actual["password_masked"] == "********"
+            assert (await approved("breakfast_lighting_get"))["revision"] == 5
+            await approved("breakfast_lighting_set", {"operation_id": str(uuid.uuid4()),
+                                                      "change": {"revision": 5, "active": True}})
+            assert lights == [oauth.OWNER]
+            name = "hotel_smtp_test"
+            args = {"operation_id": str(uuid.uuid4()), "recipient": "isolated@example.invalid"}
+            denied = await chat.call_tool(name, {**args, "password": "forbidden"})
+            assert denied.isError and "approval_required" not in str(denied)
+            ref = await submit(name, args)
+            details = await check(ref)
+            assert details["arguments"] == args
+            assert attempts == []
+            auth.claims = member
+            await check(ref, "execute", details["confirmation"], ok=False)
+            auth.claims = owner
+            await check(ref, "execute", details["confirmation"])
+            assert attempts == [args["recipient"]]
+            assert (await chat.call_tool(name, args)).structuredContent["state"] == "completed"
+            # Same write ID with new approval still uses the original receipt.
+            ref = await submit(name, args)
+            await check(ref, "execute", (await check(ref))["confirmation"])
+            assert attempts == [args["recipient"]]
+            ref = await submit(name, dict(args, operation_id=str(uuid.uuid4())))
+            confirmation = (await check(ref))["confirmation"]
+            await check(ref, "cancel", confirmation)
+            await check(ref, "execute", confirmation, ok=False)
+            ref = await submit(name, dict(args, operation_id=str(uuid.uuid4())))
+            confirmation = (await check(ref))["confirmation"]
+            with factory.begin() as db:
+                db.get(oauth.HotelOAuthGrant, oauth._digest(token)).kind = "revoked"
+            await check(ref, "execute", confirmation, ok=False)
+            assert attempts == [args["recipient"]]
+
+    asyncio.run(run())
+
+
+def test_approval_capacity_timeout_and_single_claim(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from mcp.server.fastmcp.exceptions import ToolError
+    from app.services import hotel_approvals as approvals
+
+    queue = approvals.Approvals()
+    monkeypatch.setattr(approvals, "CAPACITY", 1)
+
+    async def run():
+        for digest, code in (("one", "approval_required"), ("two", "busy")):
+            with pytest.raises(ToolError, match=code):
+                queue.submit(digest, "hotel_process_log_get", {}, {"type": "object"})
+        item = next(iter(queue.items.values()))
+        queue.review(item, "inspect", None)
+        code = item.confirmation
+
+        def execute(_):
+            try:
+                queue.review(item, "execute", code)
+                return True
+            except ToolError:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            assert sum(workers.map(execute, range(32))) == 1
+        queue.finish(item)
+        assert item.state == "unconfirmed"
+        monkeypatch.setattr(approvals, "monotonic", lambda: item.expires)
+        with pytest.raises(ToolError):
+            queue.lookup(item.id)
+        assert not queue.items
+
+    asyncio.run(run())
+
+
+def test_navigation_prepares_only_for_authorized_actor(hotel_mcp_app, monkeypatch):
+    app, key, _ = hotel_mcp_app
+    calls = []
+    monkeypatch.setattr("app.services.housekeeping.prepare_today", lambda: calls.append(1))
+
+    async def run():
+        auth = SignedFixtureMember(key, ["hotel.lostfound"])
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, auth=auth) as http,
+        ):
+            target = "/cml-web/identity?lighting=defer"
+            assert (await http.get(target)).status_code == 200 and not calls
+            auth.claims["grant"]["permissions"] = ["hotel.rooms"]
+            assert (await http.get(target)).status_code == 200 and calls == [1]
+            auth.claims["grant"]["permissions"] = ["hotel.breakfast"]
+            assert (await http.get(target)).status_code == 200 and calls == [1]
 
     asyncio.run(run())

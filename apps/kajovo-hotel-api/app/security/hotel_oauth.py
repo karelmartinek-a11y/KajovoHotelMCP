@@ -148,6 +148,24 @@ class HotelOAuth(OAuthAuthorizationServerProvider[AuthorizationCode, RefreshToke
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         return await run_in_threadpool(self._client, client_id)
 
+    def chatgpt_grant(self, digest: str) -> dict | None:
+        """Only full, current owner grants with exclusively ChatGPT callbacks."""
+        with self.sessions() as db:
+            row = db.get(HotelOAuthGrant, digest)
+            if (not row or row.kind != "access" or row.expires_at <= int(time.time())
+                    or row.payload.get("resource") != RESOURCE or row.payload.get("subject") != OWNER
+                    or set(row.payload.get("scopes", ())) != set(SCOPES)
+                    or row.payload.get("client_id") != row.client_id
+                    or row.client_id in {"kajovoflow", "kajovorecepce"}):
+                return None
+            client = db.get(HotelOAuthClient, row.client_id)
+            redirects = client.payload.get("redirect_uris") if client else None
+            if (not isinstance(redirects, list) or not redirects
+                    or not all(isinstance(uri, str) and uri != MAILAI_CALLBACK and _callback(uri)
+                               for uri in redirects)):
+                return None
+            return dict(row.payload)
+
     def _register(self, client: OAuthClientInformationFull) -> None:
         if (
             not client.client_id

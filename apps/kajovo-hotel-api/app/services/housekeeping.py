@@ -138,6 +138,42 @@ def _is_option(reservation: dict[str, Any]) -> bool:
     return isinstance(status, dict) and str(status.get("name") or "").strip().casefold() == "opce"
 
 
+def _checked_groups(board, day, filters, window):
+    """Require the exact coverage and precedence of the legacy nine queries."""
+    invalid = BetterHotelHousekeepingError("Neúplný přehled pobytů v Better Hotelu.")
+    meta, pool = board.get("meta"), board.get("data")
+    if (not isinstance(meta, dict) or meta.get("format") != "hotel-stay-board/1"
+            or meta.get("day") != day.isoformat() or meta.get("has_more") is not False
+            or meta.get("problems") or not isinstance(pool, list)
+            or not isinstance(meta.get("groups"), list) or len(meta["groups"]) != len(filters)):
+        raise invalid
+    used = set()
+    batches = []
+    for (kind, state), group in zip(filters, meta["groups"]):
+        if (not isinstance(group, dict) or (group.get("range_type"), group.get("state")) != (kind, state)
+                or not isinstance(group.get("indices"), list)
+                or group.get("strategy") not in ("single", "cursor", "room_types")):
+            raise invalid
+        items = []
+        ids = set()
+        for index in group["indices"]:
+            if type(index) is not int or not 0 <= index < len(pool):
+                raise invalid
+            row = pool[index]
+            if (not isinstance(row, dict) or not isinstance(row.get("id"), str)
+                    or not row["id"] or row["id"] in ids):
+                raise invalid
+            used.add(index)
+            ids.add(row["id"])
+            items.append(row)
+        if group["strategy"] != "single":
+            window.strategies.append(group["strategy"])
+        batches.append((state, items))
+    if len(used) != len(pool):
+        raise invalid
+    return batches
+
+
 def _status_fields(raw_room: dict[str, Any]) -> tuple[dict[str, Any], bool]:
     status = raw_room.get("room_status") if isinstance(raw_room.get("room_status"), dict) else None
     status_name = str(status.get("name") or "").strip() if status else None
@@ -331,12 +367,17 @@ class BetterHotelHousekeepingClient:
         records: dict[str, dict[str, Any]] = {}
         states = ["confirmed", "checked_out", "waiting"] if include_options else ["confirmed", "checked_out"]
         filters = [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]
-        # All independent filters start together. Keep the original merge order even
-        # when later queries finish first. Each cursor still depends on its page.
-        batches = [(state, _submit(self.list_reservations, day, range_type=kind, state=state))
-                   for kind, state in filters]
+        window = hotel_read_window.active.get()
+        if include_options and window and window.stay_board:
+            board = self._request_json("/stay-board", query={"day": day.isoformat()})
+            batches = _checked_groups(board, day, filters, window)
+        else:
+            # Older SDK peers and reduced projections use the original filters.
+            pending = [(state, _submit(self.list_reservations, day, range_type=kind, state=state))
+                       for kind, state in filters]
+            batches = [(state, _wait(batch)) for state, batch in pending]
         for state, batch in batches:
-            for item in _wait(batch):
+            for item in batch:
                 if (not include_options and _is_option(item)) or (state == "waiting" and not _is_option(item)) or not item.get("id"):
                     continue
                 if str(item.get("arrival", "")) <= day.isoformat() <= str(item.get("departure", "")):

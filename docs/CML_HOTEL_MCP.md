@@ -86,3 +86,15 @@ Klient sloučí události při návratu do okna v intervalu 160 ms. Ruční obno
 S právem `housekeeping:read` volej `housekeeping_status_list` bez argumentů. Výsledek obsahuje čas čtení, identifikátory a čísla pokojů, patra a stavy úklidu. Neobsahuje hosty. Stav úklidu nevypovídá o obsazenosti. Pro pobyty, požadavky a blokace použij `housekeeping_board_list`.
 
 Při `GET /api/v1/housekeeping/rooms?progressive=1` může první odpověď obsahovat pouze stavy s `pending_stays=true`. Pro dokončení zopakuj stejný dotaz bez `progressive`. Zachovej den i volbu `fresh`. Druhé čtení se připojí k dosud běžící operaci, jinak ověří data znovu. Bez příznaku `progressive` server vrací rovnou úplný výsledek. Po změně pokoje zahoď odpovědi staršího požadavku. Při chybě nedokončené ověření viditelně označ.
+
+### Jednorázové žádosti ChatGPT
+
+Při plném souhlasu vlastníka a registraci výhradně pro návrat do ChatGPT nabízí Hotel stejných 66 provozních funkcí jako vlastnická obrazovka s dostupnou integrací světel. Z nich 53 zpracuje vlastní OAuth. U zbývajících 13 je v popisu a v metadatech nástroje uvedeno potvrzení vlastníkem. Rozsahy OAuth zůstávají beze změny. Užší souhlas, MailAI, Flow, Recepce ani člen toto předání nezískají.
+
+1. První volání vrátí `hotel_cml_approval_required` a jednorázový kód. V tomto okamžiku se chráněná akce ještě neprovedla.
+2. Vlastník otevře Přehled v Hotelu, Nástroje MCP a ChatGPT. Vloží kód a zkontroluje jméno nástroje a veškeré argumenty. Nové heslo SMTP zadává pouze do soukromého pole v tomto dialogu.
+3. Vlastník může odmítnout nebo zvolit provedení a předání výsledku. Pomocný nástroj `hotel_cml_request_review` vyžaduje čerstvý podepsaný kontext vlastníka se zápisem nastavení, přístup k dané funkci a poslední kód kontroly. Znovu se kontroluje původní přístup i jeho platnost v CML. Použije se stejná operace včetně původního ID a účtenky.
+4. Výsledek vyzvedni jednou stejnou relací ChatGPT, stejným nástrojem a shodnými argumenty. Zkontroluj skutečný stav výsledku včetně zamítnutí nebo nejistoty. Dialog potvrzuje zpracování žádosti. Samotné zpracování nedokládá například doručení zprávy.
+5. Fronta má nejvýše 32 žádostí v paměti jedné instance. Pět minut od zadání nebo restart ukončí možnost převzetí. Nová žádost nikdy automaticky nespouští zápis. Při ztrátě výsledku nejprve ověř účtenku a skutečný stav. Nepoužívej nové ID k opakování nejasného zápisu.
+
+Vlastnický klient nezískává osobní jazyk jiného člena ani strojové funkce Recepce. Správa účtů a jejich oprávnění zůstává u centrálního CML.

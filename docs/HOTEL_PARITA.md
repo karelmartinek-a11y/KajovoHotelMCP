@@ -48,3 +48,9 @@ Aktivní sekci obsluhuje [app.js](../apps/kajovo-hotel-api/app/web_ui/app.js).
 - Uživatele, přiřazení oprávnění, zprávy, nastavení SMTP, testovací e-mail, nastavení a náhled denního WhatsApp souhrnu, parametry synchronizace a historii importu spravuje CML. Tyto funkce nepatří do hotelového provozního grantu. Vlastní přihlášení, reset hesla, správa zařízení ani souhlas OAuth nejsou nástroje hotelového agenta.
 - Automatická synchronizace snídaní, odeslání souhrnu a předání nových nálezů včetně fotografií jsou úlohy API na pozadí. Příjem zprávy poskytovatelem nedokládá doručení. Starý hlas, lokální chat, reporty mimo registraci a ruční import PDF do těchto operací nepatří.
 - Změny rozložení, posun data, filtrování již načtených výsledků, lokální koncept, zvětšení fotografie a tisk jsou funkce klienta. Pro soubory použij přihlášené CML. Katalog nezískává univerzální přístup k URL ani ke správě účtů.
+
+### Úplný den a vlastnická relace
+
+Po ověření identity a práva číst pokoje začne při vstupu příprava dne. KájovoBetterHotelMCP nabízí v privátním schématu `hotel_operations_page` možnost `stay_board`. Ověřený den má devět skupin v pořadí původních filtrů. Každý ukazatel odkazuje na skutečný záznam v téže odpovědi. Ověřují se také datum, úplnost, duplicity, rozsah odkazů a pokrytí všech položek. Starší zdroj používá původní filtry. Neúplný den se neukládá. Ruční obnova vyžádá aktuální podklady. Aktuální stavy pokojů se čtou při každém novém přehledu.
+
+[Třináct funkcí s potvrzením vlastníka](CML_HOTEL_MCP.md#jednorázové-žádosti-chatgpt) má stejné vstupy, zpracování, výsledky a kontrolu účtenek v obou klientech. Při úpravě otestuj každý nástroj přes obě spojení včetně zrušení, expirace, odvolání oprávnění a souběžného potvrzení.

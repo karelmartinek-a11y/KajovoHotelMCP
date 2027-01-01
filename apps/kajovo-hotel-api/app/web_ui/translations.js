@@ -1,5 +1,13 @@
 // Authored UI text only. User data, routes and backend values are never translated.
 export const translations={
+  "Nové heslo SMTP": ["New SMTP password", "Новий пароль SMTP", "പുതിയ SMTP പാസ്‌വേഡ്"],
+  "Kód žádosti ChatGPT": ["ChatGPT request code", "Код запиту ChatGPT", "ChatGPT അഭ്യർഥനാ കോഡ്"],
+  "Zkontrolovat žádost": ["Review request", "Перевірити запит", "അഭ്യർഥന പരിശോധിക്കുക"],
+  "Odmítnout žádost": ["Reject request", "Відхилити запит", "അഭ്യർഥന നിരസിക്കുക"],
+  "Provést a předat výsledek do ChatGPT": ["Run and share the result with ChatGPT", "Виконати й передати результат у ChatGPT", "പ്രവർത്തിപ്പിച്ച് ഫലം ChatGPT-യിൽ പങ്കിടുക"],
+  "Výsledek čeká na vyzvednutí v ChatGPT.": ["The result is ready for retrieval in ChatGPT.", "Результат можна отримати в ChatGPT.", "ഫലം ChatGPT-യിൽ ലഭ്യമാണ്."],
+  "Žádost zrušena.": ["Request cancelled.", "Запит скасовано.", "അഭ്യർഥന റദ്ദാക്കി."],
+  "Výsledek není ověřen. Zápis neopakujte, ověřte účtenku.": ["Unverified result. Check the receipt before any retry.", "Результат не підтверджено. Не повторюйте запис, перевірте квитанцію.", "ഫലം സ്ഥിരീകരിച്ചിട്ടില്ല. വീണ്ടും എഴുതരുത്, രസീത് പരിശോധിക്കുക."],
   "Ověřuji pobyty a blokace": ["Checking stays and room blocks", "Перевіряю проживання та блокування", "താമസവും മുറി തടയലുകളും പരിശോധിക്കുന്നു"],
   "Ověřuji stav úklidu": ["Checking cleaning status", "Перевіряю стан прибирання", "ശുചീകരണ നില പരിശോധിക്കുന്നു"],
   "Pobyty nejsou ověřené": ["Stays have not been verified", "Проживання не підтверджено", "താമസം സ്ഥിരീകരിച്ചിട്ടില്ല"],

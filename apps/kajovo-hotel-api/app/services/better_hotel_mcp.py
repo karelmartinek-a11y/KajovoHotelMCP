@@ -189,7 +189,9 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
             args["note"] = body["note"]
     elif method == "GET":
         name = READ
-        if path == "/reservation":
+        if path == "/stay-board":
+            args = {"dataset": "stay_board", "start": query["day"], "end": query["day"]}
+        elif path == "/reservation":
             mode = query.get("filter[mode]")
             args = {"dataset": {None: "breakfast", "block": "blocks", "hotel": "stays"}[mode],
                     "start": query["filter[from]"], "end": query["filter[to]"]}

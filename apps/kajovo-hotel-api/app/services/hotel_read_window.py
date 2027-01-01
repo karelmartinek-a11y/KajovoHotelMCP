@@ -31,6 +31,8 @@ class Window:
     pages: int = 0
     live: Future | None = None
     source: str = "live"
+    stay_board: bool = False
+    strategies: list[str] = field(default_factory=list)
     failures: list[list[dict]] = field(default_factory=list)
 
     def remaining(self):
@@ -43,7 +45,12 @@ class Window:
         async with asyncio.timeout(self.remaining()):
             await self.session.initialize()
             # ClientSession otherwise rediscovers the same schema for every concurrent first page.
-            await self.session.list_tools()
+            catalog = await self.session.list_tools()
+            self.stay_board = any(
+                tool.name == bridge.READ and 'stay_board' in tool.inputSchema.get(
+                    'properties', {}).get('dataset', {}).get('enum', [])
+                for tool in catalog.tools
+            )
 
     async def page(self, args):
         self.pages += 1
@@ -93,6 +100,7 @@ def overview_session(*, component="housekeeping", budget=BUDGET, token=None, sta
             "component": component, "code": outcome,
             "elapsed_ms": round((monotonic() - start) * 1000),
             "pages": window.pages if window else 0, "inputs": window.source if window else "none",
+            "strategies": window.strategies if window else [],
             "attempts": [item for failure in window.failures for item in failure] if window else [],
         }})
 

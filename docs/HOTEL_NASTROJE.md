@@ -1,6 +1,6 @@
 # Přehled nástrojů KájovoHotelu
 
-Celkem 73 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
+Celkem 74 definic napříč profily. Připojení nabízí jen nástroje ve svém rozsahu. Pravidla přístupu a ověření výsledků popisuje [kontrakt MCP](CML_HOTEL_MCP.md).
 
 Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a volby poskytuje `tools/list` v aktuální relaci. Datum má tvar `YYYY-MM-DD`. Každý nový zápis má vlastní UUIDv4. Při ztrátě odpovědi čti původní účtenku.
 
@@ -18,6 +18,7 @@ Uvedené parametry jsou povinné na první úrovni. Úplná vnořená pole a vol
 | `hotel_smtp_status` | čtení | — | Nastavení CML. Načti dostupnost a poslední výsledek SMTP bez surového textu chyby poskytovatele. |
 | `hotel_whatsapp_get` | čtení | — | Nastavení CML. Načti čas, příjemce, revizi a stav posledního souhrnu snídaní. |
 | `hotel_whatsapp_preview` | čtení | — | Nastavení CML. Ověř v BetterHotelu náhled zítřejšího souhrnu bez odeslání. |
+| `hotel_cml_request_review` | zápis | `ref`, `action` | Pouze pro vlastníka v CML. Zkontroluj žádost ChatGPT a její argumenty, zruš ji nebo výslovně povol jediné provedení a předání výsledku původní relaci. Vyžaduje poslední potvrzovací kód z kontroly. |
 | `hotel_locale_set` | zápis | `operation_id`, `locale` | Ulož jazyk vlastního členského profilu v CML. Výsledek ověř přes hotel_locale_get. |
 | `hotel_smtp_configure` | zápis | `operation_id`, `from_email`, `host`, `port`, `username`, `use_tls`, `use_ssl` | Nastavení CML. Ulož kompletní připojení SMTP. Nové heslo vkládá výhradně chráněný klient mimo chat. Pro jiný server, účet nebo zabezpečení je povinné. Použij nové ID i při pouhé výměně hesla. |
 | `hotel_smtp_sender_set` | zápis | `operation_id`, `from_email` | Nastavení CML. Změň odesílatele uloženého SMTP. Pro celé připojení použij hotel_smtp_configure. |

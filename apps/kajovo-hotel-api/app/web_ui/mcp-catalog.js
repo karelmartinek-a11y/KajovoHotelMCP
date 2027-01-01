@@ -46,7 +46,64 @@ export async function connectHotel(signal){
   if(result.isError||!Array.isArray(result.structuredContent?.[live?'rooms':'items']))throw Error('MCP');
   return Math.round(performance.now()-start);
  };
- return {tools,read};
+ const review=async(ref,action,confirmation,password)=>{
+  const name='hotel_cml_request_review';
+  if(!names.has(name))throw Error('MCP');
+  const args={ref,action,confirmation};
+  const result=await rpc('tools/call',{name,arguments:args,
+   ...(password?{_meta:{'hcasc.cz/smtpPassword':password}}:{})});
+  if(result.isError||!result.structuredContent?.state)throw Error('MCP');
+  return result.structuredContent;
+ };
+ return {tools,read,review:names.has('hotel_cml_request_review')?review:null};
+}
+
+function requestPanel(review,tools){
+ const ref=el('input',{type:'text',maxlength:36,autocomplete:'off',spellcheck:'false','aria-label':t('Kód žádosti ChatGPT')});
+ const detail=el('div',{'aria-live':'polite'});
+ const warn=()=>notice(t('Neověřeno'),'warning');
+ let turn=0;
+ ref.addEventListener('input',()=>{turn++;detail.replaceChildren();});
+ const inspect=button(t('Zkontrolovat žádost'),async()=>{
+  const id=ref.value.trim(),start=++turn;
+  detail.replaceChildren();
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id)){
+   detail.append(warn());
+   return;
+  }
+  inspect.disabled=true;
+  try{
+   const data=await review(id,'inspect');
+   if(turn!==start)return;
+   const tool=tools.find(t=>t.name===data.tool);
+   if(!tool||!data.confirmation||data.state!=='pending')throw Error('MCP');
+   const smtp=tool.name==='hotel_smtp_configure';
+   const password=el('input',{type:'password','aria-label':t('Nové heslo SMTP'),autocomplete:'new-password',maxlength:1024});
+   const decide=async action=>{
+    if(start!==turn)return;
+    turn++;
+    ref.disabled=inspect.disabled=true;
+    const secret=smtp&&action==='execute'?password.value:'';
+    password.value='';
+    detail.replaceChildren(notice(t('Načítání')));
+    try{
+     const answer=await review(id,action,data.confirmation,secret);
+     if(answer.state!==(action==='execute'?'completed':'cancelled'))throw Error('MCP');
+     detail.replaceChildren(notice(action==='execute'?t('Výsledek čeká na vyzvednutí v ChatGPT.'):t('Žádost zrušena.')));
+     ref.value='';
+    }catch{detail.replaceChildren(notice(t('Výsledek není ověřen. Zápis neopakujte, ověřte účtenku.'),'warning'));}
+    finally{ref.disabled=inspect.disabled=false;}
+   };
+   detail.replaceChildren(el('strong',{},tool.name),el('p',{},tool.description),
+    el('pre',{class:'mcp-arguments',dir:'ltr'},JSON.stringify(data.arguments,null,2)),
+    smtp?el('label',{class:'field'},t('Nové heslo SMTP'),password):null,
+    el('div',{class:'actions'},button(t('Odmítnout žádost'),()=>decide('cancel')),
+     button(t('Provést a předat výsledek do ChatGPT'),()=>decide('execute'),'primary')));
+  }catch{if(start===turn)detail.replaceChildren(warn());}
+  finally{inspect.disabled=false;}
+ });
+ return el('details',{},el('summary',{},'ChatGPT'),el('label',{class:'field'},t('Kód žádosti ChatGPT'),ref),
+  el('div',{class:'actions'},inspect),detail);
 }
 
 export function catalogButton(){
@@ -54,7 +111,7 @@ export function catalogButton(){
   const controller=new AbortController();
   const output=el('div',{'aria-live':'polite'},t('Načítání'));
   modal(t('Nástroje MCP'),()=>output,{onClose:()=>controller.abort()});
-  void connectHotel(controller.signal).then(({tools,read})=>{
+  void connectHotel(controller.signal).then(({tools,read,review})=>{
    const version=tools[0]?._meta?.['hcasc.cz/applicationVersion']??'';
    const checks=el('div',{class:'actions'});
    for(const [name,title] of [['housekeeping_board_list',t('Pokoje a úklid')],['breakfast_service_list',t('Snídaně')],['housekeeping_status_list',t('Stav pokojů')]]){
@@ -77,7 +134,7 @@ export function catalogButton(){
    }
    search.addEventListener('input',filter);
    filter();
-   output.replaceChildren(el('p',{},version+' · '+t('Nástroje MCP')+' ('+tools.length+')'),checks,search,list);
+   output.replaceChildren(el('p',{},version+' · '+t('Nástroje MCP')+' ('+tools.length+')'),checks,...(review?[requestPanel(review,tools)]:[]),search,list);
   }).catch(()=>output.replaceChildren(notice(t('Údaje nejsou dostupné.'),'warning')));
  });
 }

@@ -1,5 +1,6 @@
 """Official MCP Streamable HTTP transport for scoped Hotel capabilities."""
 
+import json
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -87,6 +88,7 @@ from app.security.hotel_oauth import (
     HotelOAuth,
     access_digest,
 )
+from app.services import hotel_approvals as approvals
 from app.services import hotel_mcp_inventory as stock
 from app.services import hotel_mcp_operations as ops
 from app.services import hotel_mcp_overview as overview
@@ -145,6 +147,7 @@ EGG_ORDER_SCOPE = f"inventory_{Warehouse.BREAKFAST}:write"
 EGG_TOOLS = {"inventory_egg_order_latest", "inventory_egg_order_status", "inventory_egg_order_submit"}
 
 TOOL_SCOPES = {
+    approvals.REVIEW: SETTINGS_WRITE,
     "hotel_process_log_get": SETTINGS_READ,
     "hotel_breakfast_sync_get": SETTINGS_READ,
     "hotel_breakfast_imports_list": SETTINGS_READ,
@@ -222,6 +225,7 @@ WAREHOUSE_WRITE_TOOLS = frozenset(
 @dataclass(frozen=True)
 class Principal(ops.Actor):
     breakfast_manager: bool = False
+    chatgpt: bool = False
 
 
 reception_proof = ContextVar("reception_proof", default=None)
@@ -251,6 +255,8 @@ def _egg_scope(actor: Principal) -> str:
 
 
 def _available(name: str, actor: Principal) -> bool:
+    if name == approvals.REVIEW:
+        return actor.cml_subject == OWNER and SETTINGS_WRITE in actor.permissions
     if name == "hotel_process_log_get":
         return actor.cml_subject == OWNER and SETTINGS_READ in actor.permissions
     if name in EGG_TOOLS:
@@ -274,7 +280,26 @@ def _available(name: str, actor: Principal) -> bool:
     )
 
 
+def _via_cml(actor: Principal, name: str) -> bool:
+    return bool(actor.chatgpt and actor.key == OWNER + ":owner" and actor.oauth_digest
+                and not actor.cml_subject and actor.permissions == frozenset(SCOPES)
+                and name in approvals.GUARDED)
+
+
 class HotelTools(FastMCP):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.approvals = approvals.Approvals()
+
+    async def call_tool(self, name, arguments):
+        actor = principal.get()
+        if actor and _via_cml(actor, name):
+            definition = next((t for t in await self.list_tools() if t.name == name), None)
+            if not definition:
+                raise ToolError("hotel_scope_denied")
+            return self.approvals.submit(actor.oauth_digest, name, arguments, definition.inputSchema)
+        return await super().call_tool(name, arguments)
+
     async def list_tools(self) -> list[Tool]:
         actor = principal.get()
         if actor is None:
@@ -287,7 +312,8 @@ class HotelTools(FastMCP):
                                         "outputSchema": _strip_schema_titles(tool.outputSchema)})
                 for tool in await super().list_tools()
             )
-        lights = bool(actor.cml_subject and BREAKFAST_WRITE in actor.permissions
+        lights = bool((actor.cml_subject or _via_cml(actor, "breakfast_lighting_get"))
+                      and BREAKFAST_WRITE in actor.permissions
                       and await run_in_threadpool(breakfast.lighting.configured))
         result = []
         version = get_settings().app_version
@@ -295,8 +321,14 @@ class HotelTools(FastMCP):
             if tool.name in {"breakfast_lighting_get", "breakfast_lighting_set"}:
                 if not lights:
                     continue
-            elif not _available(tool.name, actor):
+            elif not _via_cml(actor, tool.name) and not _available(tool.name, actor):
                 continue
+            if _via_cml(actor, tool.name):
+                tool = tool.model_copy(update={
+                    "description": "Vyžaduje osobní potvrzení vlastníka v KájovoCML. "
+                    "Po potvrzení zopakuj stejné parametry pro převzetí výsledku. " + (tool.description or ""),
+                    "meta": {**(tool.meta or {}), "hcasc.cz/approval": "signed-cml-owner"},
+                })
             inputs = tool.inputSchema
             warehouse = inputs.get("$defs", {}).get("Warehouse")
             if warehouse is not None:
@@ -529,6 +561,9 @@ class HotelMCP:
                     },
                     oauth_digest=access_digest(authenticated),
                     breakfast_manager=True,
+                    chatgpt=(set(authenticated.scopes) == set(SCOPES)
+                             and bool(await run_in_threadpool(self.provider.chatgpt_grant,
+                                                             access_digest(authenticated)))),
                 )
         proofs = headers.getlist("x-cml-reception-proof") if actor.key == reception_grant.CLIENT else []
         evidence = reception_proof.set(proofs[0] if len(proofs) == 1 else None)
@@ -562,6 +597,36 @@ class HotelMCP:
     def _register_settings(self) -> None:
         """Only signed CML administration can obtain these non-OAuth grants."""
         base = "/api/v1/admin/settings/"
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True, "idempotentHint": False}))
+        async def hotel_cml_request_review(
+            ref: UUID4, action: Literal["inspect", "cancel", "execute"], confirmation: UUID4 | None = None,
+        ) -> dict[str, Any]:
+            """Pouze pro vlastníka v CML. Zkontroluj žádost ChatGPT a její argumenty, zruš ji nebo výslovně povol jediné provedení a předání výsledku původní relaci. Vyžaduje poslední potvrzovací kód z kontroly."""
+            actor = principal.get()
+            if not actor or not _available(approvals.REVIEW, actor):
+                raise ToolError("hotel_scope_denied")
+            queue = self.server.approvals
+            item = queue.lookup(ref)
+            if item.name not in approvals.GUARDED or not await run_in_threadpool(_available, item.name, actor):
+                raise ToolError("hotel_scope_denied")
+            grant = await run_in_threadpool(self.provider.chatgpt_grant, item.digest)
+            if not grant or not await hotel_authority.authorize(
+                "owner", grant["scopes"], grant.get("epoch"), legacy=True
+            ):
+                raise ToolError("hotel_scope_denied")
+            status = queue.review(item, action, confirmation)
+            if status is not None:
+                return status
+            # Reuse the handler and the current signed context, including native
+            # write receipts, _meta-only inputs and the original operation UUID.
+            result = None
+            try:
+                result = await FastMCP.call_tool(self.server, item.name, json.loads(item.encoded))
+            finally:
+                queue.finish(item, result)
+            return {"state": item.state, "tool": item.name}
+
 
         @self.server.tool(annotations=READ)
         async def hotel_process_log_get(ref: UUID | None = None) -> reads.ProcessLog:
