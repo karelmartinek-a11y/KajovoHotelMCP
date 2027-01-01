@@ -7,7 +7,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
@@ -16,7 +16,7 @@ from app.db.models import BreakfastWhatsappDelivery as Delivery
 from app.db.models import BreakfastWhatsappRun as Run
 from app.db.models import BreakfastWhatsappSettings as Schedule
 from app.db.session import SessionLocal
-from app.services.breakfast.sync import BetterHotelBreakfastClient
+from app.services.breakfast.sync import MANUAL_PREFIX, BetterHotelBreakfastClient
 from app.services.breakfast.whatsapp_client import NotificationClient, NotificationUnavailable
 from app.time_utils import utc_now
 
@@ -64,7 +64,11 @@ def fetch_plan(db, service_date: date) -> int:
     )))
     if any(a.service_date != service_date or a.guest_count < 0 for a in aggregates):
         raise ValueError("invalid_breakfast_data")
-    return sum(a.guest_count for a in aggregates if a.source_key not in cancelled)
+    local = db.scalar(select(func.sum(BreakfastOrder.guest_count)).where(
+        BreakfastOrder.service_date == service_date, BreakfastOrder.status != "cancelled",
+        BreakfastOrder.source_key.startswith(MANUAL_PREFIX), BreakfastOrder.guest_count > 0,
+    ))
+    return int(local or 0) + sum(a.guest_count for a in aggregates if a.source_key not in cancelled)
 
 
 def claim_due(factory, now):

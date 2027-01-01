@@ -49,10 +49,7 @@ def update_breakfast(
     changes: BreakfastPatch,
     expected_updated_at: datetime,
 ) -> dict[str, Any]:
-    # Lock the selected record before comparing the same timestamp the native route uses.
-    order = db.get(BreakfastOrder, order_id, with_for_update=True)
-    if order is None:
-        raise HTTPException(404, "Objednávka nebyla nalezena.")
+    # Native REST and SDK writers share a single locked version check.
     return receipt(
         breakfast.update_breakfast_order(
             order_id, changes.updates(expected_updated_at), request, db

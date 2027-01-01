@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import func, or_, select, tuple_
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
@@ -144,12 +144,15 @@ def _project(rows, limit, model):
 
 
 def list_items(
-    db: Session, text: str | None, low_stock: bool, after_id: int | None, limit: int
+    db: Session, text: str | None, low_stock: bool, after_id: int | None, limit: int,
+    below_minimum: bool = False,
 ) -> Page[ItemSummary]:
     query = select(InventoryItem)
     if text:
         query = query.where(InventoryItem.name.icontains(text, autoescape=True))
-    if low_stock:
+    if below_minimum:
+        query = query.where(InventoryItem.current_stock < InventoryItem.min_stock)
+    elif low_stock:
         query = query.where(InventoryItem.current_stock <= InventoryItem.min_stock)
     rows = _page(
         db,
@@ -176,9 +179,19 @@ def item_detail(db: Session, item_id: int) -> ItemDetail:
 
 
 def list_movements(
-    db: Session, item_id: int | None, before_id: int | None, limit: int
+    db: Session, item_id: int | None, before_id: int | None, limit: int,
+    movement_type: InventoryMovementType | None = None, search: str | None = None,
 ) -> Page[MovementSummary]:
     query = select(InventoryMovement)
+    if movement_type is not None:
+        query = query.where(InventoryMovement.movement_type == movement_type)
+    if search:
+        query = query.where(or_(
+            InventoryMovement.item.has(InventoryItem.name.icontains(search, autoescape=True)),
+            InventoryMovement.document_number.icontains(search, autoescape=True),
+            InventoryMovement.document_reference.icontains(search, autoescape=True),
+            InventoryMovement.note.icontains(search, autoescape=True),
+        ))
     if item_id is not None:
         query = query.where(InventoryMovement.item_id == item_id)
     date_key = func.coalesce(InventoryMovement.document_date, date.min)

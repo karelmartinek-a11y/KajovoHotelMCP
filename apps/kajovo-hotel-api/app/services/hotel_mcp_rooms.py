@@ -66,6 +66,17 @@ class RoomDetail(Snapshot):
     reservations: RoomReservations | None = None
 
 
+class RoomBoardItem(BaseModel):
+    room: RoomSummary
+    blocks: list[HousekeepingBlockRead]
+    reservations: RoomReservations
+
+
+class RoomBoard(Snapshot):
+    items: list[RoomBoardItem]
+    next_after_room_id: str | None = None
+
+
 def _snapshot(overview: dict) -> dict:
     return {
         "day": overview["date"],
@@ -111,13 +122,17 @@ def list_rooms(
     room_number: str | None,
     after_room_id: str | None,
     limit: int,
-) -> RoomPage:
+    *,
+    detailed: bool = False,
+    number_contains: str | None = None,
+) -> RoomPage | RoomBoard:
     overview = _overview(db, day)
     rows = [
         room
         for room in overview["rooms"]
         if (floor is None or room["floor"] == floor)
         and (room_number is None or room["room_number"] == room_number)
+        and (number_contains is None or number_contains in room["room_number"])
     ]
     if after_room_id is not None:
         for index, row in enumerate(rows):
@@ -126,6 +141,13 @@ def list_rooms(
                 break
         else:
             raise HTTPException(409, "Pokoj kurzoru zmizel. Načti první stránku.")
+    if detailed:
+        return RoomBoard(
+            **_snapshot(overview),
+            items=[RoomBoardItem(room=_summary(row), blocks=row.get("blocks", []),
+                                 reservations=RoomReservations.model_validate(row)) for row in rows[:limit]],
+            next_after_room_id=rows[limit - 1]["room_id"] if len(rows) > limit else None,
+        )
     return RoomPage(
         **_snapshot(overview),
         items=[_summary(row) for row in rows[:limit]],

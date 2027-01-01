@@ -54,3 +54,9 @@ MailAI používá vlastní OAuth registraci s PKCE pro všech dvanáct čtecích
 
 Vazbu na aktuální oprávnění, životnost souhlasu, adresáty pokojové služby
 a obnovu starých operací Flow popisuje [kontrakt CML](HOTEL_CML_PRAVA.md).
+
+## Provozní přehledy a správa
+
+`housekeeping_board_list` a `breakfast_service_list` jsou výslovná čtení osobních údajů, nejvýše po 40 položkách. Pro počty a základní seznam používej úsporná čtení. Souhrn pokrývá celý den. Vždy načti další kurzor, dokud není prázdný. Při souběžné práci se obsah mezi stránkami může měnit.
+
+Nastavení vyžaduje podepsaný kontext vlastníka nebo samostatnou správu nastavení CML. Tato správa nepřebírá provozní moduly. Zápisy podléhají stejnému ověření jako web, příjemci testovacích zpráv musí být schváleni uživatelem. Nepředávej hesla do argumentů. Historie importů zahrnuje jen ověřené typy polí, bez textů poskytovatele. Ukončená operace není důkazem doručení zprávy. Přímý OAuth nedostává oprávnění správy ani světel.

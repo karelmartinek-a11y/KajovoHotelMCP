@@ -227,6 +227,11 @@ def test_plan_uses_fresh_provider_people_and_excludes_cancelled_stays(factory, m
             SimpleNamespace(service_date=day, source_key="cancelled-stay", guest_count=5),
         ], 2, "synthetic-hash"))
         assert whatsapp.fetch_plan(db, day) == 3
+        for state in ("pending", "cancelled"):
+            db.add(BreakfastOrder(service_date=day, source_key="manual:" + state, room_number="test",
+                                  guest_name="synthetic", guest_count=2, status=state))
+        db.commit()
+        assert whatsapp.fetch_plan(db, day) == 5
 
 
 def test_admin_api_defaults_validation_revision_and_member_denial(api_request, api_base_url):

@@ -22,6 +22,7 @@ from app.services.lost_found_whatsapp import (
     cancel_find,
     enqueue_find,
     enqueue_photo,
+    notification_summaries,
     notification_summary,
 )
 from app.time_utils import utc_now
@@ -59,7 +60,7 @@ def list_lost_found_items(
     if category:
         query = query.where(LostFoundItem.category == category)
 
-    return [notification_summary(db, item) for item in db.scalars(query)]
+    return notification_summaries(db, list(db.scalars(query)))
 
 
 @router.get("/{item_id}", response_model=LostFoundItemRead)

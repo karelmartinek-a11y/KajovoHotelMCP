@@ -44,3 +44,7 @@ na objednávku v auditu vznikají v jedné transakci. Vazba neobsahuje
 jméno hosta ani dietu. U starších účtenek bez vazby musí být v původním
 dni jednoznačně dohledatelná právě daná objednávka pro hosta a pobyt.
 Původní stav lze číst přes reception_receipt.
+
+## Ochrana ručního záznamu
+
+Nové ruční objednávky mají jedinečný `source_key` s prefixem `manual:`. Import je nemaže ani nepřebírá. Náhled zítřka započítá platné ruční porce vedle dat poskytovatele. Starší řádky bez klíče nemají spolehlivý doklad původu a zůstávají ve starém párování. Import odmítne neúplný výsledek nebo cyklus kurzorů před nahrazením dat. Úprava čte verzi uzamčeného řádku, shodně pro UI a MCP.

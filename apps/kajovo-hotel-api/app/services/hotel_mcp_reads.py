@@ -1,5 +1,6 @@
 """Small read models for the Hotel MCP, backed by the business APIs."""
 
+import json
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 from urllib.parse import urlencode
@@ -62,16 +63,30 @@ class BreakfastOrderDetail(BreakfastItem):
     reservations: list[BreakfastReservationRead] | None = None
 
 
-def breakfast_day(db: Session, day: date, after: int, limit: int) -> BreakfastDay:
-    rows, summary = breakfast.daily_orders_and_summary(day, db)
-    orders = sorted((row for row in rows if row.id > after), key=lambda row: row.id)
-    return BreakfastDay(
-        summary=summary,
-        served_guests=sum(row.guest_count for row in rows if row.status == "served"),
-        remaining_guests=sum(row.guest_count for row in rows if row.status in {"pending", "preparing"}),
-        items=[BreakfastItem.model_validate(row) for row in orders[:limit]],
-        next_after=orders[limit - 1].id if len(orders) > limit else None,
+class BreakfastServicePage(BreakfastDay):
+    items: list[BreakfastOrderDetail]
+
+
+def breakfast_day(
+    db: Session, day: date, after: int, limit: int, *, detailed: bool = False,
+) -> BreakfastDay:
+    summary, served, remaining = breakfast.daily_totals(day, db)
+    columns = (BreakfastOrder,) if detailed else (
+        BreakfastOrder.id, BreakfastOrder.room_number, BreakfastOrder.guest_count, BreakfastOrder.status,
     )
+    query = select(*columns).where(
+        BreakfastOrder.service_date == day, BreakfastOrder.guest_count > 0, BreakfastOrder.id > after,
+    ).order_by(BreakfastOrder.id).limit(limit + 1)
+    rows = list(db.scalars(query) if detailed else db.execute(query))
+    page = rows[:limit]
+    totals = dict(summary=summary, served_guests=served, remaining_guests=remaining,
+                  next_after=page[-1].id if len(rows) > limit else None)
+    if detailed:
+        breakfast.enrich_orders(db, page)
+        return BreakfastServicePage(
+            **totals, items=[_order_detail(order, True) for order in page]
+        )
+    return BreakfastDay(**totals, items=[BreakfastItem.model_validate(row) for row in page])
 
 
 def breakfast_order(db: Session, order_id: int, include_reservations: bool) -> BreakfastOrderDetail:
@@ -82,6 +97,10 @@ def breakfast_order(db: Session, order_id: int, include_reservations: bool) -> B
     )
     if order is None:
         raise HTTPException(status_code=404, detail="Objednávka nebyla nalezena.")
+    return _order_detail(order, include_reservations)
+
+
+def _order_detail(order: BreakfastOrder, include_reservations: bool) -> BreakfastOrderDetail:
     return BreakfastOrderDetail(
         **BreakfastItem.model_validate(order).model_dump(),
         service_date=order.service_date,
@@ -324,4 +343,41 @@ def issue_photo(
         href=f"{SECTION}/api/v1/issues/{issue_id}/photos/{photo_id}/{kind}",
         media_type=response.media_type,
         kind="photo" if hasattr(response, "path") else "placeholder",
+    )
+
+
+class BreakfastImportRecord(BaseModel):
+    id: int
+    started_at: datetime
+    finished_at: datetime
+    ok: bool
+    trigger: str
+    range_start: date | None = None
+    range_end: date | None = None
+    counts: dict[str, int]
+    error_count: int | None = None
+
+
+def breakfast_import_record(row) -> BreakfastImportRecord:
+    # Old imports also stored arbitrary provider diagnostics. Project only
+    # counters, ISO dates and known trigger names, including on corrupt rows.
+    try:
+        raw = json.loads(row.details_json)
+    except (TypeError, ValueError, RecursionError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    dates = {}
+    for key in ("range_start", "range_end"):
+        try:
+            dates[key] = date.fromisoformat(raw.get(key))
+        except (TypeError, ValueError):
+            pass
+    keys = ("processed_days", "imported_days", "imported_rows", "replaced_future_count", "reservations_count")
+    errors = raw.get("errors")
+    return BreakfastImportRecord(
+        id=row.id, started_at=row.started_at, finished_at=row.finished_at, ok=row.ok,
+        trigger=row.trigger if row.trigger in {"manual", "scheduler", "startup", "scheduled"} else "other",
+        counts={key: raw[key] for key in keys if type(raw.get(key)) is int and raw[key] >= 0},
+        error_count=len(errors) if isinstance(errors, list) else None, **dates,
     )

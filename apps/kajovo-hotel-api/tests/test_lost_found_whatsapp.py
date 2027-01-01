@@ -368,3 +368,19 @@ def test_image_and_invalid_media_errors_do_not_abort_other_notifications(store):
     ready(store)
     asyncio.run(worker.dispatch_pending(session_factory=store, call=fake))
     assert {row.state for row in parts(store)} == {"blocked", "accepted"}
+
+
+def test_list_notifications_are_loaded_in_one_query_and_keep_event_boundaries(store):
+    from sqlalchemy import event
+
+    keys = [create(store, item_type="found") for _ in range(8)]
+    with store() as db:
+        db.execute(update(LostFoundWhatsappPart).where(
+            LostFoundWhatsappPart.item_id == keys[-1]).values(state="accepted"))
+        db.commit()
+        rows = list(db.scalars(select(LostFoundItem).order_by(LostFoundItem.id)))
+        statements = []
+        event.listen(db.connection(), "before_cursor_execute", lambda *args: statements.append(args[2]))
+        actual = worker.notification_summaries(db, rows)
+        assert len(statements) == 1
+        assert [row.whatsapp_notification["state"] for row in actual] == ["pending"] * 7 + ["accepted"]

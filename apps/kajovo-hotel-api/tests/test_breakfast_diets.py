@@ -374,3 +374,17 @@ def test_vt_legacy_receipt(vt):
     with pytest.raises(HTTPException) as e:
         submit(p, oid + 42)
     assert e.value.status_code == 409 and len(read()) == 1
+
+
+def test_day_specific_reservation_details_and_cml_module_grant(db):
+    from app.services.breakfast.diets import enrich_orders
+
+    rows = seed(db)
+    for count, order in enumerate(rows[:3], 1):
+        order.reservation_details_json = json.dumps({"stay-a": {"breakfast_adults": count}})
+    enriched = enrich_orders(db, rows[:3])
+    assert [row.reservations[0].breakfast_adults for row in enriched] == [1, 2, 3]
+    request = actor("snídaně")
+    request.state._kajovo_auth_session = {"cml_permissions": ["breakfast:write"]}
+    change_diet(db, request, rows[1], "stay-a", kind="diet_no_milk", enabled=True, version=1)
+    assert rows[1].diet_no_milk

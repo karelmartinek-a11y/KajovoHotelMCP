@@ -31,9 +31,14 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
-from app.api.routes import auth, breakfast, egg_orders, inventory, issues, recepce
+from app.api.routes import auth, breakfast, breakfast_whatsapp, egg_orders, inventory, issues, recepce, settings
 from app.api.schemas import (
     BreakfastDietUpdate,
+    BreakfastSyncSettingsRead,
+    SmtpOperationalStatusRead,
+    SmtpSettingsRead,
+    SmtpSettingsUpsert,
+    SmtpTestEmailRequest,
     BreakfastOrderCreate,
     BreakfastStatus,
     HousekeepingRoomStatus,
@@ -112,10 +117,13 @@ CHANGE = ToolAnnotations(
     idempotentHint=True,
     openWorldHint=False,
 )
+SETTINGS_READ = "settings:read"
+SETTINGS_WRITE = "settings:write"
 LOCALE_WRITE = "profile_locale:write"
 WRITE_SCOPES = frozenset(
     {
         LOCALE_WRITE,
+        SETTINGS_WRITE,
         BREAKFAST_WRITE,
         HOUSEKEEPING_WRITE,
         ISSUES_WRITE,
@@ -136,11 +144,21 @@ EGG_ORDER_SCOPE = f"inventory_{Warehouse.BREAKFAST}:write"
 EGG_TOOLS = {"inventory_egg_order_latest", "inventory_egg_order_status", "inventory_egg_order_submit"}
 
 TOOL_SCOPES = {
+    "hotel_breakfast_sync_get": SETTINGS_READ,
+    "hotel_breakfast_imports_list": SETTINGS_READ,
+    "hotel_whatsapp_get": SETTINGS_READ,
+    "hotel_whatsapp_preview": SETTINGS_READ,
+    "hotel_whatsapp_set": SETTINGS_WRITE,
+    "hotel_smtp_get": SETTINGS_READ,
+    "hotel_smtp_status": SETTINGS_READ,
+    "hotel_smtp_sender_set": SETTINGS_WRITE,
+    "hotel_smtp_test": SETTINGS_WRITE,
     "hotel_locale_get": LOCALE_WRITE,
     "hotel_locale_set": LOCALE_WRITE,
     "breakfast_lighting_get": BREAKFAST_WRITE,
     "breakfast_lighting_set": BREAKFAST_WRITE,
     "breakfast_day_get": BREAKFAST_READ,
+    "breakfast_service_list": BREAKFAST_READ,
     "breakfast_order_get": BREAKFAST_READ,
     "breakfast_daily_export": BREAKFAST_READ,
     "lost_found_list": LOST_FOUND_READ,
@@ -154,6 +172,7 @@ TOOL_SCOPES = {
     "issue_delete": ISSUES_WRITE,
     "issue_photo_add": ISSUES_WRITE,
     "housekeeping_rooms_list": HOUSEKEEPING_READ,
+    "housekeeping_board_list": HOUSEKEEPING_READ,
     "housekeeping_room_get": HOUSEKEEPING_READ,
     "housekeeping_room_status_set": HOUSEKEEPING_WRITE,
     "housekeeping_requirement_confirm": HOUSEKEEPING_WRITE,
@@ -254,15 +273,30 @@ class HotelTools(FastMCP):
         actor = principal.get()
         if actor is None:
             return []
-        tools = await super().list_tools()
+        # Only the SDK definitions are immutable. Grant, warehouse enum and
+        # integration availability are resolved anew for every signed request.
+        if not hasattr(self, "_definitions"):
+            self._definitions = tuple(
+                tool.model_copy(update={"inputSchema": _strip_schema_titles(tool.inputSchema),
+                                        "outputSchema": _strip_schema_titles(tool.outputSchema)})
+                for tool in await super().list_tools()
+            )
+        lights = bool(actor.cml_subject and BREAKFAST_WRITE in actor.permissions
+                      and await run_in_threadpool(breakfast.lighting.configured))
         result = []
-        for tool in tools:
-            if not _available(tool.name, actor):
+        version = get_settings().app_version
+        for tool in self._definitions:
+            if tool.name in {"breakfast_lighting_get", "breakfast_lighting_set"}:
+                if not lights:
+                    continue
+            elif not _available(tool.name, actor):
                 continue
-            inputs = _strip_schema_titles(tool.inputSchema)
+            inputs = tool.inputSchema
             warehouse = inputs.get("$defs", {}).get("Warehouse")
             if warehouse is not None:
                 mode = "write" if tool.name in WAREHOUSE_WRITE_TOOLS else "read"
+                warehouse = dict(warehouse)
+                inputs = {**inputs, "$defs": {**inputs["$defs"], "Warehouse": warehouse}}
                 warehouse["enum"] = [
                     value
                     for value in warehouse["enum"]
@@ -271,9 +305,8 @@ class HotelTools(FastMCP):
             result.append(
                 tool.model_copy(
                     update={
-                        "meta": {**(tool.meta or {}), "hcasc.cz/applicationVersion": get_settings().app_version},
+                        "meta": {**(tool.meta or {}), "hcasc.cz/applicationVersion": version},
                         "inputSchema": inputs,
-                        "outputSchema": _strip_schema_titles(tool.outputSchema),
                     }
                 )
             )
@@ -292,7 +325,7 @@ class HotelMCP:
             "KájovoHotel",
             instructions="Přehled načti pro zvolený provozní den nebo sklad. Detail vyber podle ID. "
             "Pro běžné zápisy použij UUIDv4 a po nejistém výsledku hotel_operation_get. "
-            "Objednávku vajec ověř přes inventory_egg_order_status a recepční zápis přes reception_receipt.",
+            "Pro hromadný přehled pobytů použij housekeeping_board_list nebo breakfast_service_list. Objednávku vajec ověř přes inventory_egg_order_status a recepční zápis přes reception_receipt.",
             stateless_http=True,
             json_response=True,
             max_request_body_size=65_536,
@@ -303,6 +336,7 @@ class HotelMCP:
             ),
         )
         self._register_ui()
+        self._register_settings()
         self._register()
         self._register_stock_reads()
         self._register_writes()
@@ -417,6 +451,10 @@ class HotelMCP:
         cml_permissions = state.get("hotel_mcp_permissions")
         if cml_permissions is not None and state.get("cml_web_claims"):
             permissions = frozenset(cml_permissions).intersection(SCOPES)
+            if state.get("hotel_settings_grant") in {"read", "write"}:
+                permissions = permissions | {SETTINGS_READ}
+                if state["hotel_settings_grant"] == "write":
+                    permissions = permissions | {SETTINGS_WRITE}
             if state["_kajovo_auth_session"].get("portal_user_id"):
                 permissions = permissions | {LOCALE_WRITE}
             actor = Principal(
@@ -515,6 +553,115 @@ class HotelMCP:
             except HTTPException as error:
                 raise ToolError(str(error.detail)) from None
 
+    def _register_settings(self) -> None:
+        """Only signed CML administration can obtain these non-OAuth grants."""
+        base = "/api/v1/admin/settings/"
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def hotel_breakfast_sync_get() -> BreakfastSyncSettingsRead:
+            """Nastavení CML. Zjisti parametry plánovače, dostupnost spojení a výsledek synchronizace snídaní."""
+            def load(_db):
+                config = settings.get_breakfast_sync_settings()
+                if config.runtime_status and config.runtime_status.error:
+                    config.runtime_status.error = "import_failed"
+                return config
+
+            return await run_in_threadpool(self._read, SETTINGS_READ, load)
+
+        @self.server.tool(annotations=READ)
+        async def hotel_breakfast_imports_list(
+            limit: Annotated[int, Field(ge=1, le=500)] = 100,
+        ) -> list[reads.BreakfastImportRecord]:
+            """Nastavení CML. Poslední běhy importu snídaní od nejnovějšího, časy, výsledek, rozsah a počty bez textů poskytovatele."""
+            def load(db):
+                return [reads.breakfast_import_record(row) for row in settings.get_breakfast_import_logs(limit, db)]
+
+            return await run_in_threadpool(self._read, SETTINGS_READ, load)
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def hotel_whatsapp_get() -> breakfast_whatsapp.BreakfastWhatsappRead:
+            """Nastavení CML. Načti čas, příjemce, revizi a stav posledního souhrnu snídaní."""
+            return await run_in_threadpool(self._read, SETTINGS_READ, breakfast_whatsapp.read_settings)
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def hotel_whatsapp_preview() -> breakfast_whatsapp.BreakfastWhatsappPreview:
+            """Nastavení CML. Ověř v BetterHotelu náhled zítřejšího souhrnu bez odeslání."""
+            return await run_in_threadpool(
+                self._read, SETTINGS_READ, lambda db: breakfast_whatsapp.preview(Response(), db)
+            )
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
+        async def hotel_whatsapp_set(
+            operation_id: UUID4, schedule: breakfast_whatsapp.BreakfastWhatsappUpdate
+        ) -> ops.OperationOut:
+            """Nastavení CML. Ulož rozvrh a příjemce denního WhatsAppu s aktuální revizí. Zapnutí povolí následné automatické zprávy."""
+            def save(_request, db):
+                actual = breakfast_whatsapp.put_settings(schedule, Response(), db)
+                if (actual.revision != schedule.revision + 1 or actual.enabled != schedule.enabled
+                        or actual.send_time != schedule.send_time or actual.recipients != schedule.recipients):
+                    raise HTTPException(502, "Nastavení souhrnu nebylo ověřeno.")
+                return {"message": "Rozvrh byl ověřen."}
+
+            return await run_in_threadpool(
+                self._write, operation_id, "hotel_whatsapp_set", "PUT",
+                base + "breakfast-whatsapp", schedule.model_dump(mode="json"), save, success_status=200,
+            )
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def hotel_smtp_get() -> SmtpSettingsRead:
+            """Nastavení CML. Načti cílové připojení SMTP bez hesla."""
+            def read(db):
+                current = settings.get_smtp_settings(db)
+                return current.model_copy(update={"password_masked": "********" if current.password_masked else ""})
+
+            return await run_in_threadpool(self._read, SETTINGS_READ, read)
+
+        @self.server.tool(annotations=READ_EXTERNAL)
+        async def hotel_smtp_status() -> SmtpOperationalStatusRead:
+            """Nastavení CML. Načti dostupnost a poslední výsledek SMTP bez surového textu chyby poskytovatele."""
+            def read(db):
+                result = settings.get_smtp_status(db)
+                return result.model_copy(update={"last_test_error": "SMTP_ERROR" if result.last_test_error else None})
+
+            return await run_in_threadpool(self._read, SETTINGS_READ, read)
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
+        async def hotel_smtp_sender_set(operation_id: UUID4, from_email: Guest) -> ops.OperationOut:
+            """Nastavení CML. Změň odesílatele uloženého SMTP. Nové spojení a heslo zadej v chráněném formuláři Nastavení Hotelu."""
+            def save(_request, db):
+                current = settings.get_smtp_settings(db)
+                if not current.password_masked:
+                    raise HTTPException(422, "Nejdříve nastav připojení v chráněném formuláři CML.")
+                fields = current.model_dump(exclude={"password_masked"})
+                fields["from_email"] = from_email
+                try:
+                    change = SmtpSettingsUpsert.model_validate(fields)
+                except ValueError:
+                    raise HTTPException(422, "Neplatné nastavení odesílatele.") from None
+                settings.put_smtp_settings(change, db)
+                if settings.get_smtp_settings(db).from_email != change.from_email:
+                    raise HTTPException(502, "Změna odesílatele nebyla ověřena.")
+                return {"message": "Odesílatel byl ověřen."}
+
+            return await run_in_threadpool(
+                self._write, operation_id, "hotel_smtp_sender_set", "PUT", base + "smtp",
+                {"from_email": from_email}, save, success_status=200,
+            )
+
+        @self.server.tool(annotations=CHANGE.model_copy(update={"openWorldHint": True}))
+        async def hotel_smtp_test(operation_id: UUID4, recipient: Guest) -> ops.OperationOut:
+            """Nastavení CML. Odešli skutečný zkušební e-mail. Přijetí serverem nepotvrzuje doručení."""
+            def send(_request, db):
+                result = settings.test_smtp_email(SmtpTestEmailRequest(recipient=recipient), db)
+                if not result.ok or not result.connected or not result.send_attempted:
+                    raise HTTPException(502, "Přijetí testu nebylo ověřeno.")
+                return {"message": "SMTP přijalo zkušební zprávu. Doručení není ověřeno."}
+
+            return await run_in_threadpool(
+                self._write, operation_id, "hotel_smtp_test", "POST", base + "smtp/test-email",
+                {"recipient": recipient}, send, success_status=200,
+            )
+
     def _register_ui(self) -> None:
         @self.server.tool(annotations=READ)
         async def hotel_overview_get() -> overview.Overview:
@@ -548,7 +695,7 @@ class HotelMCP:
         async def breakfast_lighting_get() -> ops.LightingState:
             """Zjisti stav světel snídaní v KájovoSmart a aktuální revision pro změnu. Jen podepsané CML."""
             actor = principal.get()
-            if actor is None or not _available("breakfast_lighting_get", actor):
+            if actor is None or not await run_in_threadpool(_available, "breakfast_lighting_get", actor):
                 raise ToolError("hotel_scope_denied")
             request = actor.request("GET", "/api/v1/breakfast/lighting", "")
             try:
@@ -562,7 +709,7 @@ class HotelMCP:
         ) -> ops.OperationOut:
             """Nastav fyzická světla snídaní podle active a poslední revision. Jen podepsané CML. Stav příkazu je v lighting.status. Při nejistotě čti účtenku a stav světel."""
             actor = principal.get()
-            if actor is None or not _available("breakfast_lighting_set", actor):
+            if actor is None or not await run_in_threadpool(_available, "breakfast_lighting_set", actor):
                 raise ToolError("hotel_scope_denied")
 
             def send(request: Request, db: Session) -> dict:
@@ -672,6 +819,16 @@ class HotelMCP:
                 self._read,
                 BREAKFAST_READ,
                 lambda db: reads.breakfast_day(db, day, after, limit),
+            )
+
+        @self.server.tool(annotations=READ)
+        async def breakfast_service_list(
+            day: date, after: After = 0, limit: PageSize = 10
+        ) -> reads.BreakfastServicePage:
+            """Denní výdej včetně hostů, počtů podle věku, diet pobytů, poznámek a verzí pro změny. Pokračuj přes next_after. Pro součty bez osobních údajů použij breakfast_day_get."""
+            return await run_in_threadpool(
+                self._read, BREAKFAST_READ,
+                lambda db: reads.breakfast_day(db, day, after, limit, detailed=True),
             )
 
         @self.server.tool(annotations=READ)
@@ -811,6 +968,21 @@ class HotelMCP:
             )
 
         @self.server.tool(annotations=READ_EXTERNAL)
+        async def housekeeping_board_list(
+            day: date,
+            floor: Room | None = None,
+            number_contains: Room | None = None,
+            after_room_id: Reservation | None = None,
+            limit: PageSize = 10,
+        ) -> rooms.RoomBoard:
+            """Přehled úklidu včetně pobytů, hostů, blokací, požadavků a poznámek. Filtruj patrem a částí čísla pokoje. Pokračuj přes next_after_room_id. Bez hostů použij housekeeping_rooms_list."""
+            return await run_in_threadpool(
+                self._read, HOUSEKEEPING_READ,
+                lambda db: rooms.list_rooms(db, day, floor, None, after_room_id, limit,
+                                            detailed=True, number_contains=number_contains),
+            )
+
+        @self.server.tool(annotations=READ_EXTERNAL)
         async def housekeeping_room_get(
             day: date, room_id: Reservation, include_reservations: bool = False
         ) -> rooms.RoomDetail:
@@ -836,12 +1008,13 @@ class HotelMCP:
             low_stock: bool = False,
             after_id: Identifier | None = None,
             limit: PageSize = 10,
+            below_minimum: bool = False,
         ) -> stock.Page[stock.ItemSummary]:
-            """Najdi skladové položky podle názvu nebo minima. Pokračuj pomocí next_id."""
+            """Najdi skladové položky podle názvu. below_minimum odpovídá filtru Pod minimem v CML. low_stock zahrne i rovnost. Pokračuj pomocí next_id."""
             return await run_in_threadpool(
                 self._stock_read,
                 warehouse,
-                lambda db: stock.list_items(db, search, low_stock, after_id, limit),
+                lambda db: stock.list_items(db, search, low_stock, after_id, limit, below_minimum),
             )
 
         @self.server.tool(annotations=READ)
@@ -857,12 +1030,14 @@ class HotelMCP:
             item_id: Identifier | None = None,
             before_id: Identifier | None = None,
             limit: PageSize = 10,
+            movement_type: stock.InventoryMovementType | None = None,
+            search: Guest | None = None,
         ) -> stock.Page[stock.MovementSummary]:
-            """Najdi pohyby skladu nebo vybrané položky. Pokračuj pomocí next_id."""
+            """Filtruj pohyby podle položky, typu a textu v názvu, čísle dokladu, referenci či poznámce. Pokračuj přes next_id jako before_id."""
             return await run_in_threadpool(
                 self._stock_read,
                 warehouse,
-                lambda db: stock.list_movements(db, item_id, before_id, limit),
+                lambda db: stock.list_movements(db, item_id, before_id, limit, movement_type, search),
             )
 
         @self.server.tool(annotations=READ)
@@ -1471,7 +1646,7 @@ class HotelMCP:
             expected_updated_at: datetime,
             changes: writes.BreakfastPatch,
         ) -> ops.OperationOut:
-            """Změň objednávku. Použij updated_at z detailu. Diety mají vlastní nástroj."""
+            """Změň objednávku. Použij updated_at z detailu nebo breakfast_service_list. Diety mají vlastní nástroj."""
             path = f"/api/v1/breakfast/{order_id}"
             return await run_in_threadpool(
                 self._write,

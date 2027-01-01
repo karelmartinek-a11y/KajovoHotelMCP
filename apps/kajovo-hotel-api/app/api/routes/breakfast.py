@@ -1,6 +1,7 @@
 import re
 from datetime import date, datetime, time
 from io import BytesIO
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import (
@@ -37,6 +38,7 @@ from app.security.web_access import module_manager
 from app.services.breakfast import lighting
 from app.services.breakfast.diets import DIET_KEYS, change_diet, enrich_orders, reservation_ids
 from app.services.breakfast.sync import (
+    MANUAL_PREFIX,
     BetterHotelBreakfastClient,
     BetterHotelSyncError,
 )
@@ -136,7 +138,33 @@ def get_daily_summary(
     service_date: date = Query(...),
     db: Session = Depends(get_db),
 ) -> BreakfastDailySummary:
-    return daily_orders_and_summary(service_date, db)[1]
+    return daily_totals(service_date, db)[0]
+
+
+def daily_totals(service_date: date, db: Session) -> tuple[BreakfastDailySummary, int, int]:
+    """Whole-day counts without materializing guest names or reservation JSON."""
+    counts = {status: 0 for status in BreakfastStatus}
+    guests = {status: 0 for status in BreakfastStatus}
+    for state, count, portions in db.execute(
+        select(BreakfastOrder.status, func.count(), func.sum(BreakfastOrder.guest_count))
+        .where(BreakfastOrder.service_date == service_date, BreakfastOrder.guest_count > 0)
+        .group_by(BreakfastOrder.status)
+    ):
+        counts[BreakfastStatus(state)] = count
+        guests[BreakfastStatus(state)] = int(portions)
+    summary = BreakfastDailySummary(
+        service_date=service_date, total_orders=sum(counts.values()), total_guests=sum(guests.values()),
+        status_counts=counts, source_imported_at=_last_import(service_date, db),
+    )
+    return summary, guests[BreakfastStatus.SERVED], guests[BreakfastStatus.PENDING] + guests[BreakfastStatus.PREPARING]
+
+
+def _last_import(service_date: date, db: Session):
+    return db.scalar(
+        select(func.max(BreakfastImportProcessedAttachment.imported_at)).where(
+            BreakfastImportProcessedAttachment.parsed_day == service_date
+        )
+    )
 
 
 def daily_orders_and_summary(
@@ -149,11 +177,7 @@ def daily_orders_and_summary(
             .order_by(BreakfastOrder.id.desc())
         )
     ))
-    source_imported_at = db.scalar(
-        select(func.max(BreakfastImportProcessedAttachment.imported_at)).where(
-            BreakfastImportProcessedAttachment.parsed_day == service_date
-        )
-    )
+    source_imported_at = _last_import(service_date, db)
     return orders, _build_daily_summary(service_date, orders, source_imported_at=source_imported_at)
 
 
@@ -261,7 +285,7 @@ def create_breakfast_order(
     if any(payload_data.get(key) for key in DIET_KEYS):
         raise HTTPException(409, "Diety lze nastavit pouze u ověřené rezervace z API.")
     payload_data["status"] = payload.status.value
-    order = BreakfastOrder(**payload_data)
+    order = BreakfastOrder(source_key=MANUAL_PREFIX + str(uuid4()), **payload_data)
     db.add(order)
     db.commit()
     db.refresh(order)
@@ -275,7 +299,11 @@ def update_breakfast_order(
     request: Request,
     db: Session = Depends(get_db),
 ) -> BreakfastOrder:
-    order = db.get(BreakfastOrder, order_id)
+    # Serialize the comparison and write, even if the ORM already has this row.
+    order = db.scalar(
+        select(BreakfastOrder).where(BreakfastOrder.id == order_id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
     if not order:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -284,6 +312,8 @@ def update_breakfast_order(
 
     updates = payload.model_dump(exclude_unset=True)
     expected_updated_at = updates.pop("expected_updated_at", None)
+    if any(value is None for value in updates.values()):
+        raise HTTPException(422, "Údaje snídaně nelze vymazat hodnotou null.")
     actor_role = _actor_role(request)
     diet_keys = {"diet_no_gluten", "diet_no_milk", "diet_no_pork"}
     is_manager = _is_breakfast_manager(actor_role, request)

@@ -15,7 +15,8 @@ export async function saveMutation(container,{path,method='POST',body,verify,don
  const dialog=container.closest('dialog.room-detail-sheet'),dialogToken=dialog?.nativeModalToken,close=dialog?.querySelector(':scope > .actions button'),closeDisabled=close?.disabled;
  const dialogBusy=active=>{if(dialog&&dialog.nativeModalToken===dialogToken){if(active){dialog.dataset.mutationBusy='true';dialog.setAttribute('aria-busy','true');}else{delete dialog.dataset.mutationBusy;dialog.removeAttribute('aria-busy');}if(close)close.disabled=active?true:closeDisabled;}};
  dialogBusy(true);
- const progress=notice(t('Ukládám a ověřuji výsledek…'));container.prepend(progress);
+ const progress=notice(t('Ukládám a ověřuji výsledek…'));if(container.closest('.breakfast-orders'))progress.classList.add('inline-progress');
+ container.prepend(progress);
  const verified=async()=>{
   await verify?.(operation.result,{id:operation.id,read:apiRead});
   progress.remove();operation.finished=true;

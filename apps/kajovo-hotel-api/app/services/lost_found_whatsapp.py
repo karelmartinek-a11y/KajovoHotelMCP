@@ -124,18 +124,31 @@ def cancel_find(db: Session, item_id: int) -> None:
 
 
 def notification_summary(db: Session, item: LostFoundItem) -> LostFoundItem:
-    parts = list(
-        db.scalars(
-            select(LostFoundWhatsappPart).where(
-                LostFoundWhatsappPart.event_id == item.whatsapp_event_id
-            )
-        )
-    )
+    return notification_summaries(db, [item])[0]
+
+
+def notification_summaries(db: Session, items: list[LostFoundItem]) -> list[LostFoundItem]:
+    # Only event identity and state are needed, never media or message bodies.
+    by_event = {item.whatsapp_event_id: [] for item in items if item.whatsapp_event_id}
+    keys = list(by_event)
+    for start in range(0, len(keys), 500):
+        for event_id, state in db.execute(
+            select(LostFoundWhatsappPart.event_id, LostFoundWhatsappPart.state)
+            .where(LostFoundWhatsappPart.event_id.in_(keys[start:start + 500]))
+        ):
+            by_event[event_id].append(state)
+    for item in items:
+        _attach_status(item, by_event.get(item.whatsapp_event_id, []))
+    return items
+
+
+def _attach_status(item: LostFoundItem, parts: list[str]) -> None:
+    item.whatsapp_notification = None
     if parts:
-        sent = sum(part.state in {"accepted", "delivered", "read"} for part in parts)
+        sent = sum(part in {"accepted", "delivered", "read"} for part in parts)
         state = (
             "attention"
-            if any(p.state in {"failed", "unknown", "blocked"} for p in parts)
+            if any(p in {"failed", "unknown", "blocked"} for p in parts)
             else "accepted"
             if sent == len(parts)
             else "pending"
@@ -145,7 +158,6 @@ def notification_summary(db: Session, item: LostFoundItem) -> LostFoundItem:
             "accepted_parts": sent,
             "total_parts": len(parts),
         }
-    return item
 
 
 def _token() -> str:

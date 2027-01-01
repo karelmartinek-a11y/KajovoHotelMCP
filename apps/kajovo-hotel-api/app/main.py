@@ -61,7 +61,11 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(service):
         async with native_lifespan(service), hotel_mcp.server.session_manager.run():
-            yield
+            await startup_scheduler()
+            try:
+                yield
+            finally:
+                await shutdown_scheduler()
 
     app.router.lifespan_context = lifespan
 
@@ -144,7 +148,6 @@ def create_app() -> FastAPI:
         app.include_router(users_router)
     app.include_router(settings_router)
 
-    @app.on_event("startup")
     async def startup_scheduler() -> None:
         gate = os.getenv("HOTEL_WORKER_GATE")
         if not gate:
@@ -171,7 +174,6 @@ def create_app() -> FastAPI:
             app.state.lost_found_whatsapp_task = asyncio.create_task(lost_found_whatsapp_loop())
         app.state.breakfast_whatsapp_task = asyncio.create_task(breakfast_whatsapp_loop())
 
-    @app.on_event("shutdown")
     async def shutdown_scheduler() -> None:
         gate = getattr(app.state, "worker_gate", None)
         if gate is not None:

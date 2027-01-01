@@ -1,6 +1,7 @@
 """Reservation-bound diets; daily order flags are a materialized OR projection."""
 
 import json
+from copy import copy
 from datetime import date
 
 from fastapi import HTTPException, Request
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.audit_utils import audit_detail_json
 from app.db.models import AuditTrail, BreakfastOrder, ReservationBreakfastDiet
+from app.security.web_access import module_manager
 from app.time_utils import utc_now
 
 DIET_KEYS = ("diet_no_gluten", "diet_no_milk", "diet_no_pork")
@@ -39,7 +41,8 @@ def enrich_orders(db: Session, orders: list[BreakfastOrder]) -> list[BreakfastOr
         for value in reservation_ids(order.source_key, order.service_date):
             if value not in diets:
                 continue
-            row = diets[value]
+            # Per-day details must not overwrite the same ORM object in another order.
+            row = copy(diets[value])
             detail = details.get(value, {}) if isinstance(details, dict) else {}
             if not isinstance(detail, dict):
                 detail = {}
@@ -81,7 +84,7 @@ def ensure_diets(db: Session, metadata: dict[str, dict]) -> None:
 
 def change_diet(db: Session, request: Request, order: BreakfastOrder, reservation_id: str,
                 *, kind: str, enabled: bool, version: int, metadata: dict | None = None) -> None:
-    if request.state.actor_role not in {"admin", "recepce"}:
+    if request.state.actor_role not in {"admin", "recepce"} and not module_manager(request, "breakfast"):
         raise HTTPException(403, "Diety může měnit jen recepce nebo administrátor.")
     ids = reservation_ids(order.source_key, order.service_date)
     if reservation_id not in ids:

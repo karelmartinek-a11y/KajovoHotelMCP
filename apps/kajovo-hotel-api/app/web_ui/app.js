@@ -10,7 +10,7 @@ import {warehouseCards,warehouseCardForm,warehouseCardDetail,warehouseMovements}
 import {warehouseForView,inventoryPath,warehouses,warehousePermission} from './warehouse-selection.js';
 import {modules,recordList,recordEditor,recordDetail,recordSubmitted} from './records.js';
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
-const state={date:today(),identity:null,view:new URLSearchParams(location.search).get('view')??'rooms',generation:0,roomFilter:'',floor:'',uncertainRooms:new Set()};
+const state={date:today(),identity:null,view:new URLSearchParams(location.search).get('view')??'rooms',generation:0,roomFilter:'',floor:''};
 const foundId=new URLSearchParams(location.search).get('id');
 if(state.view==='lostfound-detail'&&/^[1-9][0-9]{0,9}$/.test(foundId??'')&&Number(foundId)<=2147483647)state.recordIds=new Map([['lostfound',Number(foundId)]]);
 const statuses={clean:[t('Uklizeno pro nájezd'),'check'],dirty:[t('Neuklizeno'),'close'],stay_no_linen:[t('Pobyt bez ložního prádla'),'bed'],stay_with_linen:[t('Uklizeno s ložním prádlem'),'linen'],do_not_disturb:[t('Nerušit'),'do-not-disturb'],technical_issue:[t('Technický problém'),'issue'],windows_cleaned:[t('Umytá okna'),'window'],painted:[t('Vymalováno'),'paint']};
@@ -30,7 +30,7 @@ function heading(id,title,desc,section){
   roles.querySelector('select').addEventListener('change',async e=>{
    const control=e.currentTarget,role=control.value,generation=++state.generation;
    try{
-    const identity=await api('identity',{roleOverride:role});if(generation!==state.generation)return;
+    const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation)return;
     state.identity=identity;setRole(identity.active_role);
     if(!new URLSearchParams(location.search).has('view'))state.view=defaultView();
     await render();
@@ -42,10 +42,10 @@ function heading(id,title,desc,section){
 }
 const error=e=>showError(document.querySelector('#status')??document.querySelector('#content'),e);
 function setDay(value){const day=new Date(value+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<'0001-01-01'||!Number.isFinite(+day)||day.toISOString().slice(0,10)!==value){error(Error(t('Vyberte platné datum. Původní den zůstává otevřený.')));return false;}state.date=value;render();return true;}
-function dateBar(extra=[]){
+function dateBar(extra,refresh){
  const input=el('input',{type:'date',value:state.date,min:'0001-01-01',max:'9999-12-31',required:true,'aria-label':t('Datum')});input.addEventListener('change',()=>{if(!setDay(input.value))input.value=state.date;});
  const previous=button(icon('arrow-left'),()=>changeDay(-1)),next=button(icon('arrow-right'),()=>changeDay(1));previous.setAttribute('aria-label',t('Předchozí den'));next.setAttribute('aria-label',t('Následující den'));
- return el('div',{class:'room-controls'},el('div',{class:'room-day-nav'},previous,el('strong',{},new Date(state.date+'T12:00:00').toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'})),next,button([icon('arrow-right'),t('Dnes')],()=>setDay(today()))),el('div',{class:'room-date-filters'},el('label',{class:'field'},el('span',{},t('Datum')),input),...extra,button([icon('refresh'),t('Obnovit')],()=>{state.uncertainRooms.clear();render();})));
+ return el('div',{class:'room-controls'},el('div',{class:'room-day-nav'},previous,el('strong',{},new Date(state.date+'T12:00:00').toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'})),next,button([icon('arrow-right'),t('Dnes')],()=>setDay(today()))),el('div',{class:'room-date-filters'},el('label',{class:'field'},el('span',{},t('Datum')),input),...extra,button([icon('refresh'),t('Obnovit')],refresh)));
 }
 function changeDay(delta){const d=new Date(state.date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+delta);setDay(d.toISOString().slice(0,10));}
 const roomQuery=()=>'?date='+state.date+'&include_options=true&include_blocks=true';
@@ -53,19 +53,37 @@ async function rooms(){
  const generation=state.generation,main=heading(label('hotel.admin.5','hotel.portal.45'),label(t('Pokoje a úklid'),t('Pokojská · stav pokojů')),t('Projděte denní přehled pokojů a nastavte ověřený stav úklidu.'));let data=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation!==state.generation)return;
  const grid=el('div',{class:'rooms'}),search=el('input',{type:'search',value:state.roomFilter,placeholder:t('Číslo pokoje'),'aria-label':t('Hledat pokoj')}),floor=select(t('Patro'),'floor',[['',t('Všechna patra')],...[...new Set(data.rooms.map(r=>r.floor))].map(v=>[v,v])],state.floor);
  let revision=0;
- const applyRoom=updated=>{
+ const tiles=new Map();
+ function draw(){
+  const visible=orderedRooms(data.rooms).filter(r=>(!state.floor||r.floor===state.floor)&&(!state.roomFilter||r.room_number.includes(state.roomFilter)));
+  const ids=new Set(visible.map(r=>r.room_id));
+  for(const [id,entry] of tiles)if(!ids.has(id)){entry.node.remove();tiles.delete(id);}
+  visible.forEach((room,index)=>{
+   const previous=tiles.get(room.room_id);
+   if(previous?.room!==room&&(!previous||JSON.stringify(previous.room)!==JSON.stringify(room))){
+    const node=roomTile(room,state.date,r=>roomDetail(r,applyRoom),statuses[room.housekeeping_status_key]?.[0]??t('Stav není známý'));
+    const focused=previous?.node===document.activeElement;
+    previous?.node.replaceWith(node);
+    tiles.set(room.room_id,{room,node});
+    if(focused)node.focus({preventScroll:true});
+   }
+   const {node}=tiles.get(room.room_id);
+   if(grid.children[index]!==node)grid.insertBefore(node,grid.children[index]??null);
+  });
+ }
+ function applyRoom(updated){
   if(generation!==state.generation)return;
   revision++;
   data.rooms=data.rooms.map(item=>item.room_id===updated.room_id?updated:item);
   draw();
- };
- const draw=()=>{grid.replaceChildren(...orderedRooms(data.rooms).filter(r=>(!state.floor||r.floor===state.floor)&&(!state.roomFilter||r.room_number.includes(state.roomFilter))).map(r=>roomTile(r,state.date,room=>roomDetail(room,applyRoom),statuses[r.housekeeping_status_key]?.[0]??t('Stav není známý'))));};search.addEventListener('input',()=>{state.roomFilter=search.value;draw();});floor.querySelector('select').addEventListener('change',e=>{state.floor=e.target.value;draw();});draw();
+ }
+ search.addEventListener('input',()=>{state.roomFilter=search.value;draw();});floor.querySelector('select').addEventListener('change',e=>{state.floor=e.target.value;draw();});draw();
  const legend=el('div',{class:'room-legend'},...[['status-clean',t('Uklizeno pro nájezd')],['status-stay_no_linen',t('Pobytové úklidy')],['status-dirty',t('Neuklizeno')]].map(([status,text])=>el('span',{class:status},el('span',{class:'room-legend-dot','aria-hidden':'true'}),text)),el('span',{},icon('bed'),t('Obsazenost se liší od stavu úklidu')));
  let refreshing=false;
- const refresh=async()=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision;try{const next=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation===state.generation&&started===revision){data=next;draw();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
+ const refresh=async()=>{if(refreshing||document.hidden||document.querySelector('#dialog[open]')||generation!==state.generation)return;refreshing=true;const started=revision;try{const next=await api('api/v1/housekeeping/rooms'+roomQuery());if(generation===state.generation&&started===revision&&!document.querySelector('#dialog[open]')){data=next;draw();main.querySelector('[data-room-refresh-error]')?.remove();}}catch(e){if(generation===state.generation){main.querySelector('[data-room-refresh-error]')?.remove();const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');warning.dataset.roomRefreshError='';main.prepend(warning);}}finally{refreshing=false;}};
  const timer=setInterval(refresh,60000);addEventListener('focus',refresh);addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',refresh);
  state.cleanup.push(()=>{clearInterval(timer);removeEventListener('focus',refresh);removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',refresh);});
- main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)]),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));
+ main.append(panel(t('Stav pokojů'),[dateBar([floor,el('label',{class:'field'},el('span',{},t('Hledat pokoj')),search)],refresh),el('div',{class:'actions'},state.identity.permissions.includes('issues:write')?button([icon('plus'),t('Nová závada')],()=>context.go('issues-new')):null,state.identity.permissions.includes('lost_found:write')?button([icon('plus'),t('Nový nález nebo ztráta')],()=>context.go('lostfound-new')):null),legend,grid],'housekeeping'));
 }
 function roomDetail(room,applyRoom){
  modal(t('Pokoj ')+room.room_number,close=>{
@@ -91,13 +109,15 @@ function roomDetail(room,applyRoom){
   for(const charge of stay.charges??[])body.append(el('p',{},charge.label+' · '+charge.quantity+(charge.date?' · '+charge.date:'')));
   for(const kind of ['dog','cot']){
    const quantity=kind==='dog'?stay.dog_count:stay.cot_required===null?null:Number(stay.cot_required),amenity=stay.amenities.find(a=>a.kind===kind),prepared=amenity?.active===true&&amenity.state==='green';if(!quantity)continue;
+   let verifiedRoom;
    const version=amenity?.version??0,action=button((kind==='dog'?t('Pes (')+quantity+')':t('Dětská postýlka'))+(prepared?t(' · připraveno'):t(' · potvrdit připravení')),()=>saveMutation(content,{
     path:'api/v1/housekeeping/reservations/'+encodeURIComponent(stay.reservation_id)+'/requirements/'+kind+'/confirm?room_id='+encodeURIComponent(room.room_id)+'&date='+selectedDate,
     body:{quantity,version},verify:async(result,{read})=>{
      if(result?.kind!==kind||result.active!==true||result.state!=='green'||result.version!==version+1)throw Error(t('Původní odpověď nepotvrzuje připravení požadavku.'));
      const overview=await read('api/v1/housekeeping/rooms'+query),actualRoom=overview.rooms.find(row=>row.room_id===room.room_id),actualStay=actualRoom&&[...actualRoom.departures,...actualRoom.arrivals,...actualRoom.stays].find(row=>row.reservation_id===stay.reservation_id),actual=actualStay?.amenities.find(row=>row.kind===kind),actualQuantity=kind==='dog'?actualStay?.dog_count:actualStay?.cot_required===true?1:0;
      if(actualQuantity!==quantity||actual?.active!==true||actual.state!=='green'||actual.version<result.version)throw Error(t('Následné načtení nepotvrdilo připravený požadavek tohoto pokoje, pobytu a dne. Obnovte přehled.'));
-    },done:async()=>{if(content.isConnected){close();await render();}}
+     verifiedRoom=actualRoom;
+    },done:()=>{close();applyRoom(verifiedRoom);}
    }));action.disabled=prepared||!state.identity.permissions.includes('housekeeping:write');body.append(action);
   }
  content.append(panel(name,body,'bed'));}
@@ -111,7 +131,7 @@ async function selectViewRole(name,generation,warehouse){
  if(!permission||state.identity.permissions.includes(permission))return;
  const role=state.identity.roles.find(role=>state.identity.role_permissions?.[role]?.includes(permission));
  if(!role)throw Error(t('Do tohoto pohledu nemáte oprávnění.'));
- const identity=await api('identity',{roleOverride:role});if(generation!==state.generation)return;
+ const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation)return;
  state.identity=identity;setRole(identity.active_role);
 }
 const context={state,heading,isView:name=>state.view===name,go:async name=>{state.view=name;await render();}};
@@ -134,7 +154,14 @@ async function render(){
   await selectViewRole(name,generation,warehouse);if(generation!==state.generation)return;
   if(name==='overview')await overview(ctx);
   else if(name==='rooms')await rooms();
-  else if(name==='breakfast')await breakfastList(ctx);
+  else if(name==='breakfast'){
+   if(!state.breakfastDate){
+    const value=await readBreakfastDate();
+    if(generation!==state.generation)return;
+    state.breakfastDate=value??today();
+   }
+   await breakfastList(ctx);
+  }
   else if(['breakfast-new','breakfast-edit'].includes(name))await breakfastEditor(ctx);
   else if(name==='breakfast-detail')await breakfastDetail(ctx);
   else if(name==='inventory-cards')await warehouseCards(ctx);
@@ -154,13 +181,18 @@ async function render(){
  finally{if(generation===state.generation)content.setAttribute('aria-busy','false');}
 }
 
-const availableViews=await api('ui-manifest.json');
+// The manifest and identity have no dependency on one another. Only the
+// breakfast screen depends on the date stored by the surrounding CML window.
+let availableViews;
+const startup=Promise.all([api('ui-manifest.json'),api('identity?lighting=defer')]);
 addEventListener('message',event=>{
  const data=event.data;if(event.source!==parent||event.origin!==location.origin||data?.type!=='CML_SECTION_NAVIGATE'||data.prefix!=='/sections/hotel/')return;
- const declared=availableViews.views.find(view=>view.id===data.id&&view.path===data.path);if(!declared)return;
+ const declared=availableViews?.views.find(view=>view.id===data.id&&view.path===data.path);if(!declared)return;
  const name=new URL(declared.path,location.origin).searchParams.get('view');if(!name)return;
  state.view=name;state.pendingNavigation=true;if(state.initialized)render();
 });
 
-parent.postMessage({type:'CML_SECTION_READY',prefix:'/sections/hotel/'},location.origin);
-try{state.breakfastDate=await readBreakfastDate();state.identity=await api('identity');setRole(state.identity.active_role);if(!restoreLocale(state.identity)){if(!state.pendingNavigation&&!new URLSearchParams(location.search).has('view'))state.view=defaultView();state.initialized=true;await render();}}catch(e){document.querySelector('#content').replaceChildren(notice(e.message,'error'));}
+try{
+ [availableViews,state.identity]=await startup;
+ parent.postMessage({type:'CML_SECTION_READY',prefix:'/sections/hotel/'},location.origin);
+ setRole(state.identity.active_role);if(!restoreLocale(state.identity)){if(!state.pendingNavigation&&!new URLSearchParams(location.search).has('view'))state.view=defaultView();state.initialized=true;await render();}}catch(e){document.querySelector('#content').replaceChildren(notice(e.message,'error'));}

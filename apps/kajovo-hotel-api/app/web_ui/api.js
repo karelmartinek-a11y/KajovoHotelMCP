@@ -12,9 +12,15 @@ export async function api(path,{method='GET',body,blob=false,id,roleOverride}={}
   let data;try{data=await r.json();}catch{}
   const validation=Array.isArray(data?.detail)?data.detail.map(v=>(v.loc??[]).filter(x=>x!=='body').join(' · ')+': '+v.msg).join('; '):null;
   const error=Error(data?.error?.message??data?.detail?.message??(typeof data?.detail==='string'?data.detail:null)??validation??t('Požadavek nebyl povolen nebo se nepodařil.'));
-  error.status=r.status;error.code=data?.error?.code;error.requestId=requestId;error.uncertain=mutation&&(data?.uncertain===true||![401,403,422].includes(r.status));throw error;
+  error.status=r.status;error.code=data?.error?.code;error.requestId=requestId;error.uncertain=mutation&&(data?.uncertain===true||![401,403,409,422].includes(r.status));throw error;
  }
- if(r.status===204)return null;return blob?r.blob():r.json();
+ if(r.status===204)return null;
+ try{return await (blob?r.blob():r.json());}
+ catch{
+  // A truncated 2xx body may follow a committed change. Keep the receipt.
+  const error=Error(mutation?t('Výsledek zápisu není ověřený. Načtěte původní výsledek.'):t('Data nejsou dostupná.'));
+  error.uncertain=mutation;error.requestId=requestId;throw error;
+ }
 }
 export function view(id,title,description,section){
  const main=document.querySelector('#content');main.dataset.view=id;main.replaceChildren();const crumb=document.createElement('div');crumb.className='crumb';crumb.textContent=['KájovoCML Ng Lite','KájovoHotel',section].filter(Boolean).join('  ›  ');const label=document.createElement('div');label.className='eyebrow';label.textContent=id;const heading=document.createElement('h1');heading.textContent=title;const p=document.createElement('p');p.className='page-description';p.textContent=description;main.append(crumb,label,heading,p);parent.postMessage({type:'KAJOVO_VIEW',prefix,id,locale},location.origin);return main;

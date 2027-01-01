@@ -8,8 +8,12 @@ const diets=[['diet_no_gluten',t('Bez lepku'),'diet-gluten'],['diet_no_milk',t('
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
 const manager=ctx=>ctx.state.identity.cml_modules?ctx.state.identity.permissions.includes('breakfast:write'):['admin','recepce'].includes(ctx.state.identity.active_role);
 const ref=(ctx,admin,member)=>ctx.state.identity.admin?admin:member;
-const readableDate=value=>new Date(value+'T12:00:00Z').toLocaleDateString(locale,{timeZone:'Europe/Prague'});
-const country=value=>{if(!value)return t('Neuvedeno');try{return new Intl.DisplayNames([locale],{type:'region'}).of(value.toUpperCase());}catch{return value;}};
+const formatter=new Intl.DateTimeFormat(locale,{timeZone:'Europe/Prague'});
+const regions=new Intl.DisplayNames([locale],{type:'region'});
+const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const roomSort=new Intl.Collator('cs',{numeric:true});
+const readableDate=value=>formatter.format(new Date(value+'T12:00:00Z'));
+const country=value=>{if(!value)return t('Neuvedeno');try{return regions.of(value.toUpperCase());}catch{return value;}};
 function move(ctx,mode,row){ctx.state.breakfastId=row?.id??null;return ctx.go(mode==='list'?'breakfast':'breakfast-'+mode);}
 function breakfastLighting(ctx){
  if(!ctx.state.identity.breakfast_lighting||!ctx.state.identity.permissions.includes('breakfast:write'))return null;
@@ -84,12 +88,30 @@ function mark(order,status,container,apply){
   done:()=>apply(verified)
  });
 }
-function dietControls(ctx,order){
+function dietControls(ctx,order,apply,run){
  const box=el('div',{class:'breakfast-diets'});box.dataset.nativeRole=getRole();
  if(!order.reservations.length){box.append(el('span',{},diets.filter(([key])=>order[key]).map(([,label])=>label).join(' · ')||t('Bez evidované diety')),el('small',{},t('Bez ověřené vazby na pobyt.')));return box;}
  for(const stay of order.reservations){
   const controls=el('div',{class:'breakfast-stay-diets'});controls.dataset.nativeRole=getRole();
-  for(const [kind,title,ico] of diets){const action=button([icon(ico),title],()=>saveMutation(controls,{path:'api/v1/breakfast/'+order.id+'/reservations/'+encodeURIComponent(stay.reservation_id)+'/diet',method:'PATCH',body:{kind,enabled:!stay[kind],version:stay.version},verify:async(result,{read})=>{const returned=result.reservations.find(r=>r.reservation_id===stay.reservation_id);if(!returned||returned[kind]!==!stay[kind])throw Error(t('Odpověď nepotvrdila změnu diety konkrétního pobytu.'));const actual=await read('api/v1/breakfast/'+order.id),saved=actual.reservations.find(r=>r.reservation_id===stay.reservation_id);if(!saved||saved[kind]!==!stay[kind]||saved.version<returned.version)throw Error(t('Dieta pobytu nebyla potvrzena následným načtením.'));},done:()=>ctx.state.view==='breakfast'?ctx.go('breakfast'):undefined}));action.disabled=!manager(ctx);action.setAttribute('aria-pressed',String(stay[kind]));controls.append(action);}
+  for(const [kind,title,ico] of diets){
+   const enabled=!stay[kind],reservation=stay.reservation_id;
+   const action=button([icon(ico),title],()=>run(controls,()=>{
+    let verified;
+    return saveMutation(controls,{
+     path:'api/v1/breakfast/'+order.id+'/reservations/'+encodeURIComponent(reservation)+'/diet',
+     method:'PATCH',body:{kind,enabled,version:stay.version},
+     verify:async(result,{read})=>{
+      const returned=result.reservations.find(r=>r.reservation_id===reservation);
+      if(result.id!==order.id||!returned||returned[kind]!==enabled||returned.version!==stay.version+1)throw Error(t('Odpověď nepotvrdila změnu diety konkrétního pobytu.'));
+      const actual=await read('api/v1/breakfast/'+order.id),saved=actual.reservations.find(r=>r.reservation_id===reservation);
+      if(actual.id!==order.id||!saved||saved[kind]!==enabled||saved.version<returned.version)throw Error(t('Dieta pobytu nebyla potvrzena následným načtením.'));
+      verified=actual;
+     },
+     done:()=>apply(verified)
+    });
+   }));
+   action.disabled=!manager(ctx);action.setAttribute('aria-pressed',String(stay[kind]));controls.append(action);
+  }
   box.append(controls,el('small',{},(stay.guest_name??t('Pobyt'))+(stay.arrival&&stay.departure?' · '+readableDate(stay.arrival)+' – '+readableDate(stay.departure):'')));
  }
  return box;
@@ -97,38 +119,126 @@ function dietControls(ctx,order){
 export async function breakfastList(ctx){
  ctx.state.breakfastDate??=today();const day=ctx.state.breakfastDate,generation=ctx.state.generation;
  const main=ctx.heading(ref(ctx,'hotel.admin.6','hotel.portal.46'),t('Snídaně'),t('Zkontrolujte počty, diety jednotlivých pobytů a průběh výdeje snídaní.'));
+ const identity=ctx.state.identity;
+ const lighting=identity.breakfast_lighting_deferred?api('identity').catch(()=>null):null;
  let data=await api('api/v1/breakfast/daily-overview?service_date='+day);if(generation!==ctx.state.generation)return;
  let refreshing=false,revision=0;
- const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||
-  [...main.querySelectorAll('.actions')].some(n=>n.nativeMutation&&!n.nativeMutation.finished);
+ const pending=new Set(),entries=new Map();
+ const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||pending.size>0;
  const refresh=async()=>{
   if(refreshing||busy())return;
   refreshing=true;
   const before=revision;
   try{
    const latest=await api('api/v1/breakfast/daily-overview?service_date='+day);
-   if(before!==revision||busy()||JSON.stringify(latest)===JSON.stringify(data))return;
+   if(before!==revision||busy())return;
+   main.querySelector('[data-breakfast-refresh-error]')?.remove();
    data=latest;
    renderOrders();
-  }catch(error){if(generation===ctx.state.generation)showError(main,error);}
-  finally{refreshing=false;}
+  }catch(error){
+   if(generation===ctx.state.generation&&!main.querySelector('[data-breakfast-refresh-error]')){
+    const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');
+    warning.dataset.breakfastRefreshError='';main.querySelector('#status')?.append(warning);
+   }
+  }finally{refreshing=false;}
  };
  const refreshTimer=setInterval(refresh,60000);addEventListener('focus',refresh);addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',refresh);ctx.state.cleanup.push(()=>{clearInterval(refreshTimer);removeEventListener('focus',refresh);removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',refresh);});
- const tools=el('div',{class:'actions'},manager(ctx)?exportLink('api/v1/breakfast/export/daily?service_date='+day,t('Export snídaní (PDF)')):null,manager(ctx)?button([icon('plus'),t('Nový snídaňový záznam')],()=>move(ctx,'new')):null,button([icon('refresh'),t('Obnovit')],()=>ctx.go('breakfast')),manager(ctx)?button([icon('menu'),t('Další operace')],()=>breakfastManagement(ctx)):null);
- main.append(panel(t('Denní přehled snídaní'),[dateNavigation(ctx),tools],'breakfast'));
- const list=el('div');
- main.append(list);
+ const tools=el('div',{class:'actions'},manager(ctx)?exportLink('api/v1/breakfast/export/daily?service_date='+day,t('Export snídaní (PDF)')):null,manager(ctx)?button([icon('plus'),t('Nový snídaňový záznam')],()=>move(ctx,'new')):null,button([icon('refresh'),t('Obnovit')],refresh),manager(ctx)?button([icon('menu'),t('Další operace')],()=>breakfastManagement(ctx)):null);
+ const navigation=dateNavigation(ctx);
+ main.append(panel(t('Denní přehled snídaní'),[navigation,tools],'breakfast'));
+ if(lighting)void lighting.then(result=>{
+  if(!result||generation!==ctx.state.generation||identity!==ctx.state.identity||identity.active_role!==result.active_role)return;
+  identity.breakfast_lighting_deferred=false;
+  identity.breakfast_lighting=Boolean(result.breakfast_lighting);
+  const control=breakfastLighting(ctx);
+  if(control)navigation.firstElementChild.append(control);
+ });
+ const list=el('div'),tiles=el('div',{class:'breakfast-serving-tiles'});
+ const orders=panel(t('Snídaně a diety pobytů'),table([t('Pokoj'),t('Ubytovaní'),t('Národnost'),t('Snídaní'),t('Diety'),t('Poznámka'),t('Akce')],[]),'breakfast');orders.classList.add('breakfast-orders');orders.querySelector('.panel-body').append(tiles);
+
+ const tbody=orders.querySelector('tbody'),empty=tbody.firstElementChild;
+ main.append(orders,list);
  renderOrders();
+
  function renderOrders(){
- const fragment=document.createDocumentFragment();
- const tiles=el('div',{class:'breakfast-serving-tiles'});
- const rows=data.orders.filter(order=>ctx.state.identity.cml_modules||ctx.state.identity.active_role!=='snídaně'||order.guest_count>0).sort((a,b)=>a.room_number.localeCompare(b.room_number,'cs',{numeric:true})).map(order=>{
+  const time=clock.format(new Date());
+  const canServe=manager(ctx)||ctx.state.identity.active_role==='snídaně'&&day===today()&&time>='05:00'&&time<='11:00';
+  const rows=data.orders.filter(order=>ctx.state.identity.cml_modules||ctx.state.identity.active_role!=='snídaně'||order.guest_count>0)
+   .sort((a,b)=>roomSort.compare(a.room_number,b.room_number)||a.id-b.id);
+  const ids=new Set(rows.map(order=>order.id));
+  for(const [id,entry] of entries)if(!ids.has(id)){entry.tr.remove();entry.tile.remove();entries.delete(id);}
+  if(rows.length)empty.remove();else if(!empty.isConnected)tbody.append(empty);
+  let tileIndex=0;
+  rows.forEach((order,index)=>{
+   const previous=entries.get(order.id);
+   if(!previous||previous.canServe!==canServe||JSON.stringify(order)!==JSON.stringify(previous.order)){
+    replaceOrder(order,canServe);
+   }
+   const {tr,tile}=entries.get(order.id);
+   if(tbody.children[index]!==tr)tbody.insertBefore(tr,tbody.children[index]??null);
+   if(order.guest_count>0){
+    if(tiles.children[tileIndex]!==tile)tiles.insertBefore(tile,tiles.children[tileIndex]??null);
+    tileIndex++;
+   }else tile.remove();
+  });
+  updateTotals();
+ }
+
+ function replaceOrder(order,canServe){
+  const previous=entries.get(order.id);
+  const {tile,cells}=buildOrder(order,canServe);
+  const tr=el('tr',{'data-order-id':order.id},cells.map(value=>el('td',{},value)));
+  tile.dataset.orderId=String(order.id);
+  if(previous){
+   const expanded=previous.tile.querySelector('details')?.open;
+   if(expanded&&tile.querySelector('details'))tile.querySelector('details').open=true;
+   const source=previous.tile.contains(document.activeElement)?previous.tile:previous.tr;
+   const index=[...source.querySelectorAll('button,summary')].indexOf(document.activeElement);
+   previous.tr.replaceWith(tr);
+   previous.tile.replaceWith(tile);
+   if(index>=0)(source===previous.tr?tr:tile).querySelectorAll('button,summary')[index]?.focus({preventScroll:true});
+  }
+  entries.set(order.id,{order,tile,tr,canServe});
+ }
+
+ function buildOrder(order,canServe){
+  // The card and table are two representations of ONE operation. A lost
+  // acknowledgement keeps its recovery control mounted across focus events.
+  async function run(container,task){
+   if(pending.has(order.id)||generation!==ctx.state.generation)return;
+   pending.add(order.id);
+   const {tr,tile}=entries.get(order.id);
+   const siblings=[...tr.querySelectorAll('button'),...tile.querySelectorAll('button')]
+    .filter(button=>!container.contains(button)&&!button.disabled);
+   for(const node of [tr,tile])node.setAttribute('aria-busy','true');
+   siblings.forEach(button=>button.disabled=true);
+   try{await task();}
+   finally{
+    if(!container.nativeMutation){
+     pending.delete(order.id);
+     siblings.forEach(button=>button.disabled=false);
+    }
+    for(const node of [tr,tile])node.removeAttribute('aria-busy');
+   }
+  }
+  function apply(actual){
+   pending.delete(order.id);
+   if(generation!==ctx.state.generation)return;
+   revision++;
+   const index=data.orders.findIndex(row=>row.id===actual.id);
+   if(index<0)return;
+   if(actual.service_date&&actual.service_date!==day){void refresh();return;}
+   data.summary.total_guests+=actual.guest_count-order.guest_count;
+   data.orders[index]=actual;
+   replaceOrder(actual,canServe);
+   updateTotals();
+  }
   const makeActions=(compact=false)=>{const actions=el('div',{class:'actions'});actions.dataset.nativeRole=getRole();
-  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()),canServe=manager(ctx)||ctx.state.identity.active_role==='snídaně'&&day===today()&&time>='05:00'&&time<='11:00';
-  if(['pending','preparing'].includes(order.status)){const serve=button(compact||!manager(ctx)?t('Vydat'):[icon('check'),t('Vydat')],()=>mark(order,'served',actions,apply),'primary');serve.disabled=!canServe;actions.append(serve);if(!canServe)serve.title=t('Výdej dnes 5:00–11:00.');}
-  else if(order.status==='served'&&manager(ctx))actions.append(button([icon('undo'),t('Vrátit výdej')],()=>mark(order,'pending',actions,apply)));
+
+  if(['pending','preparing'].includes(order.status)){const serve=button(compact||!manager(ctx)?t('Vydat'):[icon('check'),t('Vydat')],()=>run(actions,()=>mark(order,'served',actions,apply)),'primary');serve.disabled=!canServe;actions.append(serve);if(!canServe)serve.title=t('Výdej dnes 5:00–11:00.');}
+  else if(order.status==='served'&&manager(ctx))actions.append(button([icon('undo'),t('Vrátit výdej')],()=>run(actions,()=>mark(order,'pending',actions,apply))));
   else {const unavailable=button(labels[order.status]??t('Neznámý stav'),()=>{},'secondary');unavailable.disabled=true;actions.append(unavailable);}
-  return actions;};let actions=makeActions(true);
+  return actions;};const actions=makeActions(true);
   const stays=order.reservations??[],companies=[...new Set(stays.map(r=>r.company_name?.trim()).filter(Boolean))];
   const counts=['breakfast_adults','breakfast_children_0_2','breakfast_children_3_17','breakfast_age_unknown'].map(key=>stays.reduce((sum,r)=>sum+(r[key]??0),0));
   const nights=stays.filter(r=>r.arrival&&r.departure).map(r=>{const start=Date.parse(r.arrival+'T00:00:00Z')/86400000,end=Date.parse(r.departure+'T00:00:00Z')/86400000,now=Date.parse(day+'T00:00:00Z')/86400000;return Math.max(0,Math.min(end-start,now-start))+'/'+(end-start)+t(' nocí');});
@@ -137,35 +247,15 @@ export async function breakfastList(ctx){
    el('div',{class:'breakfast-tile-header'},el('strong',{class:'breakfast-tile-room'},order.room_number),companies.length?el('span',{class:'breakfast-tile-company'},t('Firma: ')+companies.join(', ')):el('span'),active),
    el('div',{class:'breakfast-tile-body'},el('strong',{class:'breakfast-tile-guest'},order.guest_names||order.guest_name||t('Pokoj ')+order.room_number),el('span',{},order.country_code?country(order.country_code):'—'),nights.length?el('span',{class:'breakfast-tile-nights'},nights.join(' · ')):null,
     el('span',{class:'breakfast-tile-count'},t('Snídaní: ')+order.guest_count+t(' · Dospělí: ')+counts[0]+t(' · 0–2 roky: ')+counts[1]+t(' · 3–17 let: ')+counts[2]+(counts[3]?t(' · Věk neuveden: ')+counts[3]:'')),order.note?el('span',{class:'breakfast-tile-note',title:order.note},order.note):null,el('div',{class:'breakfast-tile-action'},actions)));
-  if(manager(ctx))tile.append(el('details',{},el('summary',{},t('Diety pobytu')),dietControls(ctx,order)));
-  if(order.guest_count>0)tiles.append(tile);
+  if(manager(ctx))tile.append(el('details',{},el('summary',{},t('Diety pobytu')),dietControls(ctx,order,apply,run)));
   // Separate controls retain the original table on larger screens.
-  let desktopActions=makeActions();
-  function apply(actual){
-   if(generation!==ctx.state.generation)return;
-   revision++;
-   order.status=actual.status;
-   order.updated_at=actual.updated_at;
-   tile.classList.toggle('served',order.status==='served');
-   const nextTile=makeActions(true),nextDesktop=makeActions();
-   actions.replaceWith(nextTile);
-   desktopActions.replaceWith(nextDesktop);
-   actions=nextTile;
-   desktopActions=nextDesktop;
-   const totals=countsForDay();
-   const values=list.querySelectorAll('.breakfast-metrics strong');
-   values[1].textContent=totals.served;
-   values[2].textContent=totals.remaining;
-  }
-  return [button(el('strong',{},order.room_number),()=>move(ctx,'detail',order),'breakfast-room-link'),order.guest_names||order.guest_name||t('Pokoj ')+order.room_number,order.country_code?country(order.country_code):'—',order.guest_count,manager(ctx)?dietControls(ctx,order):active.cloneNode(true),order.note?el('span',{class:'breakfast-note'},icon('warning'),order.note):'—',desktopActions];
- });
- const orders=panel(t('Snídaně a diety pobytů'),table([t('Pokoj'),t('Ubytovaní'),t('Národnost'),t('Snídaní'),t('Diety'),t('Poznámka'),t('Akce')],rows),'breakfast');orders.classList.add('breakfast-orders');orders.querySelector('.panel-body').append(tiles);fragment.append(orders);
+  const desktopActions=makeActions();
+  return {tile,cells:[button(el('strong',{},order.room_number),()=>move(ctx,'detail',order),'breakfast-room-link'),order.guest_names||order.guest_name||t('Pokoj ')+order.room_number,order.country_code?country(order.country_code):'—',order.guest_count,manager(ctx)?dietControls(ctx,order,apply,run):active.cloneNode(true),order.note?el('span',{class:'breakfast-note'},icon('warning'),order.note):'—',desktopActions]};
+ }
+ function updateTotals(){
+  list.replaceChildren();
  const {served,remaining}=countsForDay();
- fragment.append(el('div',{class:'breakfast-metrics'},[[t('Snídaní celkem'),data.summary.total_guests,t('Porce v denním přehledu'),'coffee'],[t('Vydáno'),served,t('Potvrzené porce'),'check'],[t('Zbývá vydat'),remaining,t('Dosud nevydané porce'),'clock']].map(([title,value,description,ico])=>el('article',{class:'hotel-summary-card'},el('div',{},title,icon(ico)),el('strong',{},value),el('small',{},description)))),el('p',{},t('Poslední zdrojová synchronizace: ')+(data.summary.source_imported_at?new Date(data.summary.source_imported_at).toLocaleString(locale,{hourCycle:'h23',timeZone:'Europe/Prague'}):t('neuvedena'))+t('. Diety se mění podle konkrétního pobytu.')));
- const previous=list.querySelector('.table-scroll');
- const top=previous?.scrollTop,left=previous?.scrollLeft;
- list.replaceChildren(fragment);
- if(previous)orders.querySelector('.table-scroll').scrollTo(left,top);
+ list.append(el('div',{class:'breakfast-metrics'},[[t('Snídaní celkem'),data.summary.total_guests,t('Porce v denním přehledu'),'coffee'],[t('Vydáno'),served,t('Potvrzené porce'),'check'],[t('Zbývá vydat'),remaining,t('Dosud nevydané porce'),'clock']].map(([title,value,description,ico])=>el('article',{class:'hotel-summary-card'},el('div',{},title,icon(ico)),el('strong',{},value),el('small',{},description)))),el('p',{},t('Poslední zdrojová synchronizace: ')+(data.summary.source_imported_at?new Date(data.summary.source_imported_at).toLocaleString(locale,{hourCycle:'h23',timeZone:'Europe/Prague'}):t('neuvedena'))+t('. Diety se mění podle konkrétního pobytu.')));
  }
  function countsForDay(){
   const served=data.orders.filter(row=>row.status==='served').reduce((sum,row)=>sum+row.guest_count,0),remaining=data.orders.filter(row=>['pending','preparing'].includes(row.status)).reduce((sum,row)=>sum+row.guest_count,0);

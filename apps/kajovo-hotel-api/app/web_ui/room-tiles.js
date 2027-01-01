@@ -3,8 +3,10 @@ import {el} from './ui.js';
 
 export const roomOrder = ['101','102','103','104','105','106','107','108','109','203','204','205','206','207','208','301','302','303','304','305','306','307','308','309','310','221','222','223','224','321','322','323','324','201','202','209','210'];
 export const reservationLabels = {confirmed:t('Potvrzeno'),checked_in:'CHECK-IN',checked_out:'CHECK-OUT',option:t('Opce')};
+const positions=new Map(roomOrder.map((number,index)=>[number,index]));
+const countries=new Intl.DisplayNames([locale],{type:"region"});
 export function orderedRooms(rooms) {
- return [...rooms].sort((a,b) => (roomOrder.indexOf(a.room_number)<0?roomOrder.length:roomOrder.indexOf(a.room_number))-(roomOrder.indexOf(b.room_number)<0?roomOrder.length:roomOrder.indexOf(b.room_number)) || a.room_number.localeCompare(b.room_number,'cs',{numeric:true}));
+ return [...rooms].sort((a,b) => (positions.get(a.room_number)??roomOrder.length)-(positions.get(b.room_number)??roomOrder.length) || a.room_number.localeCompare(b.room_number,'cs',{numeric:true}));
 }
 export function guestName(stay) {
  return [...(stay.guests??[]).map(guest=>guest.name),stay.main_guest_name,stay.company_name,stay.display_name].find(name=>typeof name==='string'&&name.trim())?.trim()??'?';
@@ -24,7 +26,7 @@ export function requirementIcon(stay,kind) {
 }
 function country(stay) {
  const code=(stay.country_code??'').toUpperCase();let name=stay.country_name||'?';
- try{if(/^[A-Z]{2}$/.test(code))name=new Intl.DisplayNames([locale],{type:'region'}).of(code);}catch{}
+ try{if(/^[A-Z]{2}$/.test(code))name=countries.of(code);}catch{}
  const fallback='/assets/icons/globe.svg';
  const flag=/^[A-Z]{2}$/.test(code)?'/assets/icons/hotel-vlajka-'+code.toLowerCase()+'.svg':fallback;
  return el('span',{class:'room-country',title:name,'aria-label':name},el('img',{

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gettext
 import re
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
@@ -165,6 +166,9 @@ class _DisplaySnapshot:
     rooms: list[dict[str, Any]]
 
 
+# Only leaf reads use this pool. A worker never waits for another worker
+# of the same pool. Concurrent web and MCP callers share the upstream limit.
+_reads = ThreadPoolExecutor(max_workers=11, thread_name_prefix="hotel-read")
 _snapshot_lock = Lock()
 _snapshot: _DisplaySnapshot | None = None
 
@@ -244,6 +248,8 @@ class BetterHotelHousekeepingClient:
         expected_name = STATUS_NAMES.get(status_key)
         if not expected_name:
             raise BetterHotelHousekeepingError("Neznámý cílový stav pokoje.")
+        # No write is issued until both independent checks succeed.
+        before = _reads.submit(self.list_current_rooms)
         statuses = self.list_room_statuses()
         matches = [item for item in statuses if str(item.get("name") or "").strip() == expected_name]
         if len(matches) != 1:
@@ -260,7 +266,7 @@ class BetterHotelHousekeepingClient:
             if len(expected_matches) != 1 or not str(expected_matches[0].get("id") or "").strip():
                 raise BetterHotelHousekeepingError(f"Očekávaný stav {expected_name_before_update!r} není v Better Hotel číselníku jednoznačný.")
             expected_status_id = str(expected_matches[0]["id"]).strip()
-        rooms_before_update = self.list_current_rooms()
+        rooms_before_update = before.result()
         room_matches = [item for item in rooms_before_update if str(item.get("room_id") or "").strip() == room_id]
         if len(room_matches) != 1:
             raise BetterHotelHousekeepingError("Pokoj nelze před zápisem jednoznačně ověřit.")
@@ -299,9 +305,8 @@ class BetterHotelHousekeepingClient:
         filters = [(kind, state) for kind in ("intersect", "departure", "arrival") for state in states]
         # All independent filters start together. Keep the original merge order even
         # when later queries finish first. Each cursor still depends on its page.
-        with ThreadPoolExecutor(max_workers=len(filters)) as pool:
-            batches = [(state, pool.submit(self.list_reservations, day, range_type=kind, state=state))
-                       for kind, state in filters]
+        batches = [(state, _reads.submit(self.list_reservations, day, range_type=kind, state=state))
+                   for kind, state in filters]
         for state, batch in batches:
             for item in batch.result():
                 if (not include_options and _is_option(item)) or (state == "waiting" and not _is_option(item)) or not item.get("id"):
@@ -371,11 +376,26 @@ class BetterHotelHousekeepingClient:
         global _snapshot
         started = monotonic()
         today = current_hotel_date()
-        current_rooms = [verified_room] if verified_room is not None else self.list_current_rooms()
-        blocks = self.blocks_for_day(service_date) if include_blocks else []
+        room_read = _reads.submit(self.list_current_rooms) if verified_room is None else None
+        block_read = _reads.submit(self.blocks_for_day, service_date) if include_blocks else None
         selected = self.reservations_for_day(service_date, include_options=True) if include_options else self.reservations_for_day(service_date)
+        current_rooms = room_read.result() if room_read else [verified_room]
+        blocks = block_read.result() if block_read else []
         current = [item for item in selected if not _is_option(item)] if service_date == today else self.reservations_for_day(today)
         self._apply_tag_colors(selected)
+
+        def group_by_room(items):
+            grouped = defaultdict(list)
+            for item in items:
+                room = _reservation_room(item)
+                if room is not None:
+                    grouped[room[0]].append(item)
+            return grouped
+
+        by_day, by_now = group_by_room(selected), group_by_room(current)
+        by_block = defaultdict(list)
+        for block in blocks:
+            by_block[block["room_id"]].append({k: v for k, v in block.items() if k != "room_id"})
         output_rooms: list[dict[str, Any]] = []
         for raw_room in current_rooms:
             room_id = str(raw_room.get("room_id") or "").strip()
@@ -384,12 +404,8 @@ class BetterHotelHousekeepingClient:
                 continue
             status_fields, is_clean = _status_fields(raw_room)
 
-            def in_room(item: dict[str, Any]) -> bool:
-                room = _reservation_room(item)
-                return room is not None and room[0] == room_id
-
-            displayed = [item for item in selected if in_room(item)]
-            live = [item for item in current if in_room(item)]
+            displayed = by_day[room_id]
+            live = by_now[room_id]
             departures = [item for item in displayed if item["departure"] == service_date.isoformat()]
             arrivals = [item for item in displayed if item["arrival"] == service_date.isoformat()]
             stays = [item for item in displayed if item["arrival"] < service_date.isoformat() < item["departure"]]
@@ -423,7 +439,7 @@ class BetterHotelHousekeepingClient:
                     "departures": [_stay_read(item, service_date) for item in departures],
                     "arrivals": [_stay_read(item, service_date) for item in arrivals],
                     "stays": [_stay_read(item, service_date) for item in stays],
-                    "blocks": [{key: value for key, value in block.items() if key != 'room_id'} for block in blocks if block['room_id'] == room_id],
+                    "blocks": by_block[room_id],
                     "arrival_today": bool(arrivals),
                     "departure_today": bool(departures),
                     "checked_out": is_checked_out,

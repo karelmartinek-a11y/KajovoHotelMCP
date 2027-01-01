@@ -65,3 +65,7 @@ Nový nález i každá jeho fotografie se automaticky předávají na nakonfigur
 [KájovoHotel MCP a jeho nástroje](docs/CML_HOTEL_MCP.md).
 
 GitHub repozitář pro KájovoHotelMCP je [KajovoHotelMCP](https://github.com/karelmartinek-a11y/KajovoHotelMCP).
+
+## Provozní obrazovky a MCP
+
+Aktivní CML obsluhují soubory v `apps/kajovo-hotel-api/app/web_ui`. [Mapa funkcí](docs/HOTEL_PARITA.md) propojuje jednotlivé agendy s [katalogem MCP](docs/HOTEL_NASTROJE.md). Podepsaný přehled agreguje jen dostupné karty, při změně stavu se aktualizuje příslušný pokoj či snídaně. [Postup ověření](docs/CML_UI_COMPLETION.md) zahrnuje mobil, tablet i desktop.

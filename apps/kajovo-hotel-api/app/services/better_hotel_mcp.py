@@ -8,6 +8,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import Future
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +59,32 @@ def configured() -> bool:
         return False
 
 
+_resolving: Future | None = None
+_resolve_lock = threading.Lock()
+
+
 def _token():
+    """Share only a currently running lookup. The next batch checks Library again."""
+    global _resolving
+    with _resolve_lock:
+        flight = _resolving
+        if flight is None:
+            _resolving = Future()
+    if flight is not None:
+        return flight.result(timeout=25)
+    try:
+        token = _load_token()
+        _resolving.set_result(token)
+        return token
+    except BaseException as exc:
+        _resolving.set_exception(exc)
+        raise
+    finally:
+        with _resolve_lock:
+            _resolving = None
+
+
+def _load_token():
     global _cached
     if hotel_library.production():
         generation, resolved = hotel_library.resolve("betterhotel")
@@ -115,6 +141,17 @@ async def _retry_page(args: dict, token: str, remaining: float):
         return await _call(READ, args, token)
 
 
+def _transient_read(error: BaseException) -> bool:
+    # AnyIO groups transport failures when an SDK stream exits. Never infer a
+    # retry from an arbitrary exception in a provider rejection's cause chain.
+    if isinstance(error, BaseExceptionGroup):
+        return all(_transient_read(child) for child in error.exceptions)
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        return status in {408, 500, 502, 503, 504} and "retry-after" not in error.response.headers
+    return isinstance(error, (ReadInterrupted, httpx.TransportError, TimeoutError))
+
+
 def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]:
     query = query or {}
     args = {}
@@ -162,7 +199,7 @@ def request(path: str, *, method="GET", query=None, body=None) -> dict[str, Any]
                 attempt["code"] = type(exc).__name__
             attempts.append(attempt)
             if (index == 0 and name == READ and elapsed <= 50
-                    and isinstance(exc, (ReadInterrupted, httpx.TransportError, TimeoutError))):
+                    and _transient_read(exc)):
                 time.sleep(0.25)
                 continue
             if isinstance(exc, BridgeError):

@@ -204,3 +204,7 @@ izolovaný backend; kontroly hlavních pohledů jsou čtecí. Pouze vlastní jaz
 syntetického účtu se mění a čte zpět. CML_SHARED_ASSETS ukazuje na assets
 aktuálního samostatného CML checkoutu pro úplný místní render včetně ikon.
 CI bez této cesty ověřuje nativní obsah; ikony dokládá samostatný místní render.
+
+## Kontrola polohy při provozních změnách
+
+`pnpm --dir apps/kajovo-hotel-web test:cml-rooms` zahrnuje `operation-position.browser.mjs` i ověření výdeje a vrácení. Se sdílenou knihovnou CML měří souřadnice okna, seznamu a konkrétní položky uprostřed syntetických dat. Součástí je všech osm stavů, potvrzení požadavku a tři diety. Ověření následným čtením zůstává oddělené od zápisu. Opožděný přehled nesmí přepsat mezitím provedenou změnu. Karty přehledu čte podepsaný GET `api/overview`. Zjištění dostupnosti osvětlení při startu s `lighting=defer` proběhne až při otevření snídaní.

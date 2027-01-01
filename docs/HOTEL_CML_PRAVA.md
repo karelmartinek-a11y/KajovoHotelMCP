@@ -37,6 +37,6 @@ CML vystaví doklad na 30 sekund pro subjekt, účel, druh a UUID operace. Dokla
 
 ## Přerušené čtení
 
-U přerušeného čtení lze jednou načíst tutéž stránku se stejným kurzorem. Stav poskytovatele, limity, odmítnutí autorizace a neověřený zápis nejsou důvodem k opakování. Pro korelaci slouží identifikátor auditu BetterHotelu a kód bez těla odpovědi.
+U přerušeného čtení lze jednou načíst tutéž stránku se stejným kurzorem. Pouze při čtení stránky lze rovněž jednou obnovit HTTP 408, 500, 502, 503 nebo 504 bez Retry-After. Při skupině výjimek musí být přechodné všechny její složky. Doménové odmítnutí, limit, odmítnutí autorizace a neověřený zápis se neopakují. Pro korelaci slouží identifikátor auditu BetterHotelu a kód bez těla odpovědi.
 
 O přerušení musí být jasno nejpozději do 50 s od začátku čtení stránky. Druhý pokus trvá nejvýše 45 s a jeho limit se zkrátí podle času zbývajícího do 100 s od začátku stránky včetně obnovení pověření. Limit se týká jednotlivé stránky. Celý přehled může vyžadovat více stránek.

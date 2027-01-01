@@ -250,6 +250,7 @@ def test_sync_preserves_matching_manual_state_but_removes_missing_rows(monkeypat
         db.add_all(
             [
                 BreakfastOrder(service_date=target_day, source_key="2026-06-22|res-101", room_number="101", guest_name="Puvodni host", guest_count=1, status="served"),
+                BreakfastOrder(service_date=target_day, source_key="manual:fixture", room_number="401", guest_name="Manual", guest_count=1, status="served"),
                 BreakfastOrder(service_date=target_day, source_key="2026-06-22|res-999", room_number="999", guest_name="Vydany mimo zdroj", guest_count=1, status="served"),
             ]
         )
@@ -272,6 +273,7 @@ def test_sync_preserves_matching_manual_state_but_removes_missing_rows(monkeypat
         assert orders["101"].guest_name == "Novy host"
         assert orders["102"].status == "pending"
         assert "999" not in orders
+        assert orders["401"].status == "served"
 
 
 def test_sync_falls_back_to_room_number_for_legacy_rows_without_source_key(monkeypatch, tmp_path) -> None:
@@ -331,3 +333,22 @@ def test_sync_falls_back_to_room_number_for_legacy_rows_without_source_key(monke
         assert order.status == "served"
         assert order.note is None
         assert order.source_key == "2026-07-01|res-legacy"
+
+
+def test_repeated_cursor_and_incomplete_batches_fail_closed(monkeypatch):
+    import pytest
+
+    client = BetterHotelBreakfastClient(Settings(_env_file=None))
+    day = date(2026, 12, 31)
+    for meta in ({"has_more": True, "cursor": "stuck"}, {"problems": ["read_interrupted"]}):
+        pages = []
+
+        def page(path, query):
+            pages.append(query["cursor"])
+            assert len(pages) <= 2
+            return {"meta": meta, "data": []}
+
+        monkeypatch.setattr(client, "_request_json", page)
+        with pytest.raises(breakfast_sync_service.BetterHotelSyncError):
+            client.list_breakfast_reservations(service_start=day, service_end=day)
+        assert len(pages) == (2 if "cursor" in meta else 1)

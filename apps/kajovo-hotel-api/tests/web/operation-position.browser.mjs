@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const {chromium,webkit,expect}=createRequire(new URL('../../../kajovo-hotel-web/package.json',import.meta.url))('@playwright/test');
+const root=new URL('../../app/web_ui/',import.meta.url);
+const prefix='/sections/hotel/',origin='https://hotel.example.test';
+const engines=[chromium,webkit];
+for(const engine of engines){
+ const browser=await engine.launch();
+ try{
+  for(const width of [390,820,1440]){
+   const page=await browser.newPage({viewport:{width,height:780},locale:'cs-CZ'});
+   page.setDefaultTimeout(4500);
+   const errors=[],calls=[],events=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   const profile={admin:true,roles:['admin'],active_role:'admin',permissions:['breakfast:read','breakfast:write','housekeeping:read','housekeeping:write']};
+   const rooms=Array.from({length:96},(_,i)=>({room_id:'r'+i,room_number:String(400+i),floor:'4',occupied:true,
+    housekeeping_status_key:'dirty',departures:[],arrivals:[],blocks:[],stays:[{reservation_id:'s'+i,guests:[],persons:1,amenities:[],
+     dog_count:1,arrival:'2026-12-30',departure:'2027-01-03',reservation_state:'checked_in'}]}));
+   const orders=rooms.map((r,i)=>({id:i+1,room_number:r.room_number,guest_count:1,status:'pending',updated_at:'v1',
+    reservations:[{reservation_id:'s'+i,version:1,diet_no_gluten:false,diet_no_milk:false,diet_no_pork:false}]}));
+   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   const position=node=>node.evaluate(n=>{
+    const scroller=n.closest('.table-scroll');
+    return [window.scrollY,scroller?.scrollTop??0,scroller?.scrollLeft??0,n.getBoundingClientRect().top];
+   });
+   const capture=async (label,node,action,settle)=>{
+    const before=await position(node),begin=calls.length,t=performance.now();
+    await action();await settle();
+    const ms=Math.round(performance.now()-t);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const after=await position(node),delta=after.map((x,i)=>x-before[i]);
+    events.push({label,ms,before,after,delta,requests:calls.slice(begin)});
+    {
+     assert(before[0]+before[1]>300,label+' must exercise a scrolled page');
+     assert(delta.every(x=>Math.abs(x)<=1),JSON.stringify(events.at(-1)));
+    }
+   };
+   await page.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    assert.equal(url.origin,origin);
+    if(url.pathname.startsWith('/assets/'))return route.fulfill({status:204});
+    const path=url.pathname.slice(prefix.length),method=request.method();
+    if(path==='identity')return route.fulfill({json:profile});
+    if(path.startsWith('api/')){
+     calls.push(method+' '+path);
+     await delay(30);
+     if(path==='api/v1/housekeeping/rooms')return route.fulfill({json:{rooms}});
+     if(path==='api/v1/housekeeping/rooms/r63'){
+      assert.equal(method,'PATCH');const body=request.postDataJSON();
+      assert.equal(body.expected_status,rooms[63].housekeeping_status_key);
+      rooms[63].housekeeping_status_key=body.status;
+      return route.fulfill({json:rooms[63]});
+     }
+     if(path==='api/v1/housekeeping/reservations/s63/requirements/dog/confirm'){
+      const amenity={kind:'dog',state:'green',active:true,version:1};
+      rooms[63].stays[0].amenities=[amenity];return route.fulfill({json:amenity});
+     }
+     if(path==='api/v1/breakfast/daily-overview')return route.fulfill({json:{orders,summary:{total_guests:orders.length}}});
+     if(path==='api/v1/breakfast/64/reservations/s63/diet'){
+      const body=request.postDataJSON(),stay=orders[63].reservations[0];
+      assert.equal(body.version,stay.version);
+      stay.version++;stay[body.kind]=body.enabled;orders[63][body.kind]=body.enabled;
+      orders[63].updated_at='v'+stay.version;return route.fulfill({json:orders[63]});
+     }
+     if(path==='api/v1/breakfast/64'){
+      if(method==='PUT'){
+       const body=request.postDataJSON();
+       assert.equal(body.expected_updated_at,orders[63].updated_at);
+       orders[63].status=body.status;orders[63].updated_at='v4';
+      }
+      return route.fulfill({json:orders[63]});
+     }
+     throw Error(path);
+    }
+    const asset=path||'index.html';
+    const type={js:'text/javascript',html:'text/html',css:'text/css',json:'application/json',svg:'image/svg+xml',ttf:'font/ttf'}[asset.split('.').pop()];
+    return route.fulfill({body:await readFile(new URL(asset,root)),contentType:type});
+   });
+   await page.goto(origin+prefix+'?view=rooms');
+   const room=page.locator('[data-room-id="r63"]');
+   await room.evaluate(n=>n.scrollIntoView({block:'center'}));
+   for(const status of ['clean','technical_issue','stay_no_linen','stay_with_linen','windows_cleaned','painted','do_not_disturb','dirty']){
+    await room.click();
+    await capture(status,room,()=>page.locator('#dialog .cleaning-'+status).click(),
+     ()=>page.waitForFunction(status=>!document.querySelector('#dialog').open&&document.querySelector('[data-room-id="r63"] .cleaning-'+status),status));
+   }
+   await room.click();
+   await capture('dog',room,()=>page.locator('#dialog').getByRole('button',{name:/Pes/}).click(),
+     ()=>room.locator('[data-request-state=green]').waitFor());
+   await page.goto(origin+prefix+'?view=breakfast');
+   const row=page.locator(width<=640?'.breakfast-serving-tile':'tbody tr').nth(63);
+   if(width<=640)await row.locator('summary').click();
+   for(const label of ['Bez lepku','Bez laktózy','Bez vepřového']){
+    if(width<=640&&!(await row.locator('details').evaluate(n=>n.open)))await row.locator('summary').click();
+    const button=row.getByRole('button',{name:label});
+    await button.evaluate(n=>n.scrollIntoView({block:'center',inline:'center'}));
+    await capture(label,row,()=>button.click(),()=>expect(row.locator('.breakfast-stay-diets button').nth(['Bez lepku','Bez laktózy','Bez vepřového'].indexOf(label))).toHaveAttribute('aria-pressed','true'));
+    {
+     assert.equal(events.at(-1).requests.length,2);
+     if(width<=640)assert(await row.locator('details').evaluate(n=>n.open));
+    }
+   }
+   assert.deepEqual(errors,[]);
+   console.log(JSON.stringify({browser:engine.name(),width,events}));
+   await page.close();
+  }
+ }finally{await browser.close();}
+}

@@ -450,3 +450,7 @@ Při vydání používej [rozložení Hotelu](docs/CML3.md#provozní-cesty-hotel
 Žádný aktivní bind, pracovní adresář ani soubor Compose nesmí záviset na
 incoming. Zachovej oba pojmenované svazky, ověř stav brány pracovníků a
 neměň PostgreSQL při výměně aplikačního kódu.
+
+## Obnova provozních obrazovek a MCP
+
+Při změně pokojů či snídaní spusť test:cml-rooms v kajovo-hotel-web s dostupnou sdílenou knihovnou CML. Kontroluj polohu okna, vnitřního seznamu i záznamu v Chromium a WebKitu. Zachovej ruční zdroj objednávky při synchronizaci. Při změně přístupů otestuj odděleně nastavení, prověřený zápis, odebrání grantu, běžného člena a OAuth. Schémata lze sdílet, oprávnění a odpovědi se musí vyhodnotit pro konkrétní požadavek. Do historie importu přes MCP neposílej volné texty chyb.

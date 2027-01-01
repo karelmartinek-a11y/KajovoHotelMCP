@@ -168,6 +168,11 @@ def _breakfast_guest_age_group(guest_item: dict[str, Any], service_date: date) -
     return "adults"
 
 
+# Date-prefixed keys belong to Better Hotel. Local additions cannot be
+# reconciled to a reservation by room number, or deleted by the next import.
+MANUAL_PREFIX = "manual:"
+
+
 def build_breakfast_source_key(*, service_date: date, reservation_ids: set[str]) -> str:
     normalized_ids = sorted({reservation_id.strip() for reservation_id in reservation_ids if reservation_id.strip()})
     if not normalized_ids:
@@ -198,6 +203,7 @@ class BetterHotelBreakfastClient:
         query_from = service_start - timedelta(days=1)
         cursor: str | None = None
         reservations: list[dict[str, Any]] = []
+        seen: set[str] = set()
 
         while True:
             payload = self._request_json(
@@ -215,6 +221,8 @@ class BetterHotelBreakfastClient:
             data = _require_list(payload.get("data"), label="data")
             meta = _require_dict(payload.get("meta") or {}, label="meta")
 
+            if meta.get("problems"):
+                raise BetterHotelSyncError("Zdroj snídaní vrátil neúplná data.")
             for item in data:
                 reservations.append(_require_dict(item, label="reservation"))
 
@@ -224,6 +232,9 @@ class BetterHotelBreakfastClient:
                 return reservations
             if not isinstance(next_cursor, str) or not next_cursor.strip():
                 raise BetterHotelSyncError("Better Hotel stránkování vrátilo has_more bez cursoru.")
+            if next_cursor in seen:
+                raise BetterHotelSyncError("Zdroj snídaní opakuje kurzor stránky.")
+            seen.add(next_cursor)
             cursor = next_cursor
 
     def build_aggregates(
@@ -433,7 +444,10 @@ def sync_breakfast_range(
         for day_offset in range(processed_days):
             target_day = range_start + timedelta(days=day_offset)
             existing_rows = db.scalars(
-                select(BreakfastOrder).where(BreakfastOrder.service_date == target_day)
+                select(BreakfastOrder).where(
+                    BreakfastOrder.service_date == target_day,
+                    BreakfastOrder.source_key.is_(None) | ~BreakfastOrder.source_key.startswith(MANUAL_PREFIX),
+                ).order_by(BreakfastOrder.id).with_for_update().execution_options(populate_existing=True)
             ).all()
             preserved_by_source_key: dict[str, dict[str, Any]] = {}
             preserved_by_legacy_room: dict[str, dict[str, Any]] = {}
@@ -477,8 +491,8 @@ def sync_breakfast_range(
                     ensure_ascii=False,
                     default=lambda value: value.isoformat() if isinstance(value, date) else str(value),
                 )
-                db.flush()
-                retained_ids.add(existing.id)
+                if existing.id is not None:
+                    retained_ids.add(existing.id)
                 imported_rows += 1
             for existing in existing_rows:
                 if existing.id not in retained_ids:

@@ -127,9 +127,10 @@ class CmlWebBoundary:
                 if not allowed or query or scope['method'] not in {'GET','POST','PUT','PATCH'}:
                     raise AssertionDenied('central_administration_path_denied')
             if central_settings(claims):
-                if not re.fullmatch(r'api/v1/admin/settings/(?:smtp(?:/(?:status|test-email))?|breakfast-whatsapp(?:/(?:preview|view))?|breakfast-sync|breakfast-import-logs)', suffix) or query:
+                is_mcp = self.audience == 'hotel' and suffix == 'mcp' and self.hotel_oauth is not None
+                if query or (not is_mcp and not re.fullmatch(r'api/v1/admin/settings/(?:smtp(?:/(?:status|test-email))?|breakfast-whatsapp(?:/(?:preview|view))?|breakfast-sync|breakfast-import-logs)', suffix)):
                     raise AssertionDenied('central_settings_path_denied')
-                if scope['method'] not in {'GET', 'HEAD'} and not central_write_authorized(claims):
+                if not is_mcp and scope['method'] not in {'GET', 'HEAD'} and not central_write_authorized(claims):
                     raise AssertionDenied('central_settings_reauthentication_required')
             identity = await asyncio.to_thread(self._identity, claims, parse_qs(query).get('_role', [None])[0])
             suffix = scope['path'][len('/cml-web/'):]
@@ -178,10 +179,21 @@ class CmlWebBoundary:
                 )
                 await response(scope, receive, send)
                 return
+            if self.audience == 'hotel' and suffix == 'api/overview':
+                from app.services.hotel_mcp_overview import collect
+                if scope['method'] != 'GET' or set(parse_qs(query, keep_blank_values=True)) - {'_role'}:
+                    raise AssertionDenied('overview_request_denied')
+                public = identity['public']
+                permissions = frozenset(public.get('available_permissions', public['permissions']))
+                cards = await asyncio.to_thread(collect, self.session_factory, permissions)
+                await JSONResponse(cards.model_dump(mode='json'), headers={'Cache-Control': 'no-store'})(scope, receive, send)
+                return
             if suffix == 'identity':
                 if self.audience == 'hotel' and 'breakfast:write' in identity['public'].get('permissions', []):
                     from app.services.breakfast.lighting import configured
-                    if configured():
+                    if parse_qs(query).get('lighting') == ['defer']:
+                        identity['public']['breakfast_lighting_deferred'] = True
+                    elif await asyncio.to_thread(configured):
                         identity['public']['breakfast_lighting'] = True
                 await JSONResponse(identity['public'], headers={'Cache-Control': 'no-store'})(scope, receive, send)
                 return
@@ -266,7 +278,14 @@ class CmlWebBoundary:
             forwarded['state'] = {**scope.get('state', {}), **identity.get('state', {}), 'cml_web_claims': claims}
             if hotel_mcp:
                 public = identity["public"]
-                forwarded["state"]["hotel_mcp_permissions"] = public["permissions"]
+                # A central settings assertion never inherits the synthetic
+                # admin session's operational permissions. The reverse holds too.
+                settings_only = central_settings(claims)
+                forwarded["state"]["hotel_mcp_permissions"] = [] if settings_only else public["permissions"]
+                if settings_only or claims["sub"] == "KRMAR78":
+                    forwarded["state"]["hotel_settings_grant"] = (
+                        "write" if central_write_authorized(claims) else "read"
+                    )
                 forwarded["state"]["hotel_mcp_breakfast_manager"] = (
                     public["admin"]
                     or "breakfast:write" in public["permissions"]

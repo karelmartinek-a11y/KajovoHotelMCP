@@ -113,7 +113,15 @@ export async function warehouseCardForm(ctx){
    saveMutation(form,{path:ctx.inventoryPath('/cards'),body:payload,verify:async(result,{read})=>{
     if(!result?.id)throw Error(t('Chybí identita skladového dokladu.'));const actual=await read(ctx.inventoryPath('/cards/'+result.id));for(const key of ['card_type','card_date','supplier','reference','note'])if(actual[key]!==payload[key])throw Error(t('Údaj dokladu nebyl potvrzen: ')+key);
     if(actual.items.length!==items.length||actual.items.some((row,index)=>['ingredient_id','quantity_base','quantity_pieces','note'].some(key=>row[key]!==items[index][key])))throw Error(t('Řádky dokladu nebyly potvrzeny následným načtením.'));
-    for(const [id,total] of totals){const item=await read(ctx.inventoryPath('/'+id)),movements=item.movements.filter(row=>row.card_id===actual.id);if(movements.reduce((sum,row)=>sum+row.quantity,0)!==total||movements.some(row=>row.movement_type!==payload.card_type||row.card_number!==actual.number))throw Error(t('Původní pohyby nepotvrdily účinek dokladu.'));}
+    // Bound concurrent checks so a large document cannot exhaust the gateway.
+    const expected=[...totals];
+    for(let i=0;i<expected.length;i+=4){
+     await Promise.all(expected.slice(i,i+4).map(async ([id,total])=>{
+      const item=await read(ctx.inventoryPath('/'+id));
+      const movements=item.movements.filter(row=>row.card_id===actual.id);
+      if(item.id!==id||movements.reduce((sum,row)=>sum+row.quantity,0)!==total||movements.some(row=>row.movement_type!==payload.card_type||row.card_number!==actual.number))throw Error(t('Původní pohyby nepotvrdily účinek dokladu.'));
+     }));
+    }
    },done:async result=>{ctx.stock.cardDraft=null;if(ctx.isView('inventory-card-new'))await openCard(ctx,result);}});
   });
  }

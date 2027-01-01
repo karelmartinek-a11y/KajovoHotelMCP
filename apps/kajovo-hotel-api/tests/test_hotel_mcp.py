@@ -301,6 +301,7 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 expected_tools = {
                     "hotel_overview_get",
                     "breakfast_day_get",
+                    "breakfast_service_list",
                     "breakfast_order_get",
                     "breakfast_daily_export",
                 }
@@ -326,6 +327,13 @@ def test_oauth_single_module_and_pkce_over_real_application(hotel_mcp_app, write
                 assert day.structuredContent["summary"]["total_orders"] == 2
                 first = day.structuredContent["items"][0]
                 assert first["room_number"] == "101" and "guest_name" not in first
+                board = await sdk.call_tool("breakfast_service_list", {"day": DAY.isoformat(), "limit": 1})
+                assert not board.isError
+                assert board.structuredContent["items"][0]["id"] == first["id"]
+                assert board.structuredContent["items"][0]["updated_at"]
+                assert board.structuredContent["next_after"] == day.structuredContent["next_after"]
+                assert board.structuredContent["summary"] == day.structuredContent["summary"]
+                assert (await sdk.call_tool("housekeeping_board_list", {"day": DAY.isoformat()})).isError
                 second = await sdk.call_tool(
                     "breakfast_day_get",
                     {"day": DAY.isoformat(), "after": day.structuredContent["next_after"]},
@@ -880,6 +888,7 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
                 "hotel_locale_get",
                 "hotel_locale_set",
                 "housekeeping_rooms_list",
+                "housekeeping_board_list",
                 "housekeeping_room_get",
                 "housekeeping_room_status_set",
                 "housekeeping_requirement_confirm",
@@ -898,6 +907,10 @@ def test_housekeeping_keeps_the_native_room_and_amenity_checks(hotel_mcp_app, mo
             assert page["items"][0]["room_id"] == "room-101"
             assert page["items"][0]["arrival_count"] == 1
             assert "guest_label" not in page["items"][0]
+            board = await call("housekeeping_board_list", **same_day, number_contains="01")
+            assert [v["room"]["room_id"] for v in board["items"]] == ["room-101"]
+            assert len(board["items"][0]["reservations"]["arrivals"]) == 1
+            assert (await sdk.call_tool("breakfast_service_list", same_day)).isError
             next_page = await call(
                 "housekeeping_rooms_list", **same_day, after_room_id=page["next_after_room_id"]
             )
@@ -998,7 +1011,7 @@ def test_inventory_resolves_only_the_scoped_warehouse_and_reuses_native_transact
     with sessionmaker(engines[Warehouse.BREAKFAST]).begin() as db:
         db.add_all(
             [
-                InventoryItem(name="Synthetic oat", unit="g", current_stock=12, min_stock=3),
+                InventoryItem(name="Synthetic oat", unit="g", current_stock=12, min_stock=12),
                 InventoryItem(name="Synthetic oat", unit="g", current_stock=8, min_stock=2),
             ]
         )
@@ -1041,6 +1054,8 @@ def test_inventory_resolves_only_the_scoped_warehouse_and_reuses_native_transact
                 assert not result.isError, result.content
                 return result.structuredContent
 
+            assert not (await call("inventory_items_list", below_minimum=True))["items"]
+            assert [r["id"] for r in (await call("inventory_items_list", low_stock=True))["items"]] == [1]
             page = await call("inventory_items_list", search="synthetic oat", limit=1)
             second = await call("inventory_items_list", limit=1, after_id=page["next_id"])
             assert [item["id"] for item in page["items"] + second["items"]] == [1, 2]
@@ -1093,6 +1108,9 @@ def test_inventory_resolves_only_the_scoped_warehouse_and_reuses_native_transact
                 line["ingredient_id"]
                 for line in card["lines"]["items"] + other_line["lines"]["items"]
             } == {1, 2}
+            filtered = await call("inventory_movements_list", search="Synthetic oat", movement_type=movement["movement_type"])
+            assert movement_id in {row["id"] for row in filtered["items"]}
+            assert not (await call("inventory_movements_list", search="%_"))["items"]
             first_move = await call("inventory_movements_list", item_id=1, limit=1)
             next_move = await call(
                 "inventory_movements_list", item_id=1, before_id=first_move["next_id"], limit=1
@@ -1442,7 +1460,14 @@ def test_complete_catalog_and_profile_boundaries(monkeypatch):
     assert member - oauth == {
         "hotel_locale_get", "hotel_locale_set", "breakfast_lighting_get", "breakfast_lighting_set"
     }
-    assert declarations - member == {
+    admin_tools = visible(["settings:read", "settings:write"], cml_subject="synthetic") - {"hotel_operation_get"}
+    assert admin_tools == {
+        "hotel_smtp_get", "hotel_smtp_status", "hotel_smtp_sender_set", "hotel_smtp_test",
+        "hotel_whatsapp_get", "hotel_whatsapp_preview", "hotel_whatsapp_set",
+        "hotel_breakfast_sync_get", "hotel_breakfast_imports_list",
+    }
+    assert not admin_tools.intersection(member | oauth)
+    assert declarations - member - admin_tools == {
         "reception_panel", "reception_service_context", "reception_contact",
         "reception_diet", "reception_receipt",
     }
@@ -1536,3 +1561,91 @@ def test_cml_epoch_revocation_and_legacy_cutover(monkeypatch):
     assert asyncio.run(check("owner", [BREAKFAST_WRITE], 5)) is None
     monkeypatch.setenv("HOTEL_LEGACY_OWNER_EPOCH", "5")
     assert asyncio.run(check("owner", [BREAKFAST_READ], legacy=True)) == 5
+
+
+def test_settings_are_confined_to_signed_cml_and_current_write_grant(hotel_mcp_app, monkeypatch):
+    import time
+
+    from app.api.routes import breakfast_whatsapp, settings
+    from app.api.schemas import SmtpTestEmailResponse
+
+    app, key, factory = hotel_mcp_app
+    attempts = []
+    monkeypatch.setattr(breakfast_whatsapp, "configured", lambda: True)
+    monkeypatch.setattr(breakfast_whatsapp, "fetch_plan", lambda db, day: 14)
+
+    def fake_mail(payload, db):
+        attempts.append(payload.recipient)
+        return SmtpTestEmailResponse(connected=True, send_attempted=True,
+                                     message="accepted", delivery_mode="smtp")
+
+    monkeypatch.setattr(settings, "test_smtp_email", fake_mail)
+
+    async def run():
+        auth = SignedFixtureMember(key, ["hotel.breakfast"])
+        member = auth.claims
+        auth.claims = dict(sub="user:" + str(uuid.uuid4()), role="admin", nativeId=None,
+                           grant={"contract": "kajovo-settings-administration/1",
+                                  "permissions": ["settings.access"], "dataScope": {"kind": "service"}})
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url=ORIGIN, auth=auth) as http,
+            streamable_http_client(ORIGIN + "/cml-web/mcp", http_client=http) as (read, write, *_),
+            ClientSession(read, write) as sdk,
+        ):
+            await sdk.initialize()
+            assert {t.name for t in (await sdk.list_tools()).tools} == {
+                "hotel_whatsapp_get", "hotel_whatsapp_preview", "hotel_smtp_get", "hotel_smtp_status",
+                "hotel_breakfast_sync_get", "hotel_breakfast_imports_list",
+            }
+            assert (await sdk.call_tool("breakfast_service_list", {"day": str(DAY)})).isError
+            assert (await http.get("/cml-web/api/overview")).status_code == 401
+            assert (await sdk.call_tool("hotel_whatsapp_get", {})).structuredContent["revision"] == 0
+            assert (await sdk.call_tool("hotel_whatsapp_preview", {})).structuredContent["breakfast_count"] == 14
+            from app.api.schemas import BreakfastImportLogEntry
+            from app.services import better_hotel_mcp
+            monkeypatch.setattr(better_hotel_mcp, "configured", lambda: False)
+            assert not (await sdk.call_tool("hotel_breakfast_sync_get", {})).isError
+            when = "2027-01-01T04:00:00Z"
+            monkeypatch.setattr(settings, "get_breakfast_import_logs", lambda limit, db: [
+                BreakfastImportLogEntry(id=9, started_at=when, finished_at=when, ok=False,
+                                        trigger="scheduler", details_json='{"imported_rows":7,"errors":["private"]}'),
+                BreakfastImportLogEntry(id=8, started_at=when, finished_at=when, ok=False,
+                                        trigger="private", details_json="damaged private"),
+            ][:limit])
+            imports = await sdk.call_tool("hotel_breakfast_imports_list", {"limit": 2})
+            assert not imports.isError and "private" not in str(imports)
+            assert imports.structuredContent["result"][0]["counts"] == {"imported_rows": 7}
+            assert imports.structuredContent["result"][1]["error_count"] is None
+            assert (await sdk.call_tool("hotel_breakfast_imports_list", {"limit": 501})).isError
+            assert not (await sdk.call_tool("hotel_smtp_status", {})).isError
+            assert not (await sdk.call_tool("hotel_smtp_get", {})).isError
+            args = {"operation_id": str(uuid.uuid4()), "recipient": "isolated@example.invalid"}
+            assert (await sdk.call_tool("hotel_smtp_test", args)).isError
+            auth.claims["reauthUntil"] = int(time.time()) + 90
+            assert len((await sdk.list_tools()).tools) == 10
+            for _ in range(2):
+                result = await sdk.call_tool("hotel_smtp_test", args)
+                assert result.structuredContent["state"] == "completed"
+            assert attempts == [args["recipient"]]
+            schedule = {"operation_id": str(uuid.uuid4()), "schedule": {
+                "enabled": False, "send_time": "17:59", "recipients": [], "revision": 0,
+            }}
+            for _ in range(2):
+                result = await sdk.call_tool("hotel_whatsapp_set", schedule)
+                assert result.structuredContent["state"] == "completed"
+            assert (await sdk.call_tool("hotel_whatsapp_get", {})).structuredContent["revision"] == 1
+            schedule["operation_id"] = str(uuid.uuid4())
+            assert (await sdk.call_tool("hotel_whatsapp_set", schedule)).structuredContent["state"] == "rejected"
+            auth.claims = member
+            assert (await sdk.call_tool("hotel_smtp_test", args)).isError
+            assert (await sdk.call_tool("hotel_whatsapp_get", {})).isError
+            assert attempts == [args["recipient"]]
+            response = await http.get("/cml-web/api/overview")
+            assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+            cards = response.json()
+            assert cards["breakfast_today"] is not None
+            assert cards["new_lost_found"] is None and not cards["warehouses"]
+            assert "guest_name" not in response.text
+
+    asyncio.run(run())

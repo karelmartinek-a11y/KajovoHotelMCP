@@ -106,3 +106,53 @@ def test_page_retry_exhausted(monkeypatch, times, attempts):
     with pytest.raises(bridge.ReadInterrupted):
         bridge.request("/room-status")
     assert calls == [bridge.READ] * attempts
+
+
+@pytest.mark.parametrize("code,count", [(401, 1), (403, 1), (429, 1), (502, 2), (503, 2)])
+def test_nested_http_read_failure_preserves_cursor_and_denials(monkeypatch, code, count):
+    import httpx
+
+    attempts = []
+    monkeypatch.setattr(bridge, "_token", lambda: "fixture")
+
+    async def call(name, arguments, token):
+        attempts.append(arguments.copy())
+        response = httpx.Response(code, request=httpx.Request("POST", "https://example.invalid"))
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as failure:
+            raise ExceptionGroup("isolated", [ExceptionGroup("stream", [failure])])
+
+    monkeypatch.setattr(bridge, "_call", call)
+    with pytest.raises(bridge.BridgeError):
+        bridge.request("/room-status", query={"cursor": "next"})
+    assert attempts == [{"dataset": "statuses", "cursor": "next"}] * count
+
+
+def test_parallel_token_lookups_share_only_the_current_flight(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    calls = []
+    started, waiting = Event(), Event()
+
+    class ObservedFuture(bridge.Future):
+        def result(self, *args, **kwargs):
+            waiting.set()
+            return super().result(*args, **kwargs)
+
+    def resolve():
+        calls.append(1)
+        started.set()
+        assert waiting.wait(3)
+        return "fixture"
+
+    monkeypatch.setattr(bridge, "Future", ObservedFuture)
+    monkeypatch.setattr(bridge, "_load_token", resolve)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(bridge._token)
+        assert started.wait(3)
+        second = pool.submit(bridge._token)
+        assert first.result() == second.result() == "fixture"
+    assert len(calls) == 1
+    assert bridge._token() == "fixture" and len(calls) == 2
