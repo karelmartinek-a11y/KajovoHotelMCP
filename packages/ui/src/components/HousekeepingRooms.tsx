@@ -87,11 +87,12 @@ export function HousekeepingRooms({ canWrite = true }: HousekeepingRoomsProps): 
   const [savingRequirement, setSavingRequirement] = React.useState<ReservationAmenityKind | null>(null);
   const requestSequence = React.useRef(0);
   const savingRef = React.useRef(false);
-  const loadRooms = React.useCallback(async (dateValue: string, background = false): Promise<void> => {
+  const loadRooms = React.useCallback(async (dateValue: string, background = false, fresh = false): Promise<void> => {
     const sequence = ++requestSequence.current;
     if (!background) { setLoading(true); setError(null); }
     try {
-      const response = await apiClient.getHousekeepingRoomsApiV1HousekeepingRoomsGet({ date: dateValue, include_options: true, include_blocks: true });
+      const response = await apiClient.getHousekeepingRoomsApiV1HousekeepingRoomsGet({ date: dateValue, include_options: true, include_blocks: true, progressive: false, fresh });
+      if ('pending_stays' in response) throw new Error('Incomplete room overview');
       if (sequence === requestSequence.current) { setOverview(response); setError(null); }
     } catch {
       if (sequence === requestSequence.current) setError(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'));
@@ -187,7 +188,7 @@ export function HousekeepingRooms({ canWrite = true }: HousekeepingRoomsProps): 
       {announcement ? <p className="k-hk-saved" role="status">{announcement}</p> : null}
       <p className="k-hk-board__source-note">{t("Pobyty podle data · Obsazenost a úklid nyní.")}</p>
       </div>
-      {error && !selectedRoom ? <div className="k-hk-alert" role="alert">{error}<button type="button" onClick={() => void loadRooms(selectedDate)}>{t("Zkusit znovu")}</button></div> : null}
+      {error && !selectedRoom ? <div className="k-hk-alert" role="alert">{error}<button type="button" onClick={() => void loadRooms(selectedDate, false, true)}>{t("Zkusit znovu")}</button></div> : null}
       {loading ? <div className="k-hk-loading" aria-live="polite">{t("Načítám aktuální přehled pokojů…")}</div> : null}
       {!loading && overview?.rooms.length === 0 ? <div className="k-hk-loading">{t("Better Hotel nevrátil žádné provozní pokoje.")}</div> : null}
       {!loading && orderedRooms.length > 0 ? <div className="k-hk-room-grid" aria-label={t('Pokoje')}>
@@ -196,7 +197,7 @@ export function HousekeepingRooms({ canWrite = true }: HousekeepingRoomsProps): 
 
       {selectedRoom ? <TaskDialog title={busy ? t('Zapisuji změnu…') : `${t('Pokoj')} ${selectedRoom.room_number}`} busy={busy} onClose={() => setSelectedRoomId(null)} className="k-hk-task k-hk-task--sheet">
         {busy ? <div className="k-hk-saving" role="status"><span className="k-modal-spinner" aria-hidden="true" /><p>{savingRequirement ? t('Potvrzuji připravený požadavek…') : <>{t("Ukládám stav pokoje")}{' '}{selectedRoom.room_number}{t(". Po zápisu se vrátíte na přehled.")}</>}</p></div> : <>
-          {error ? <div className="k-hk-alert" role="alert"><p>{error}</p><button disabled={loading} onClick={() => void loadRooms(selectedDate, true)}>{t('Obnovit stav')}</button></div> : null}
+          {error ? <div className="k-hk-alert" role="alert"><p>{error}</p><button disabled={loading} onClick={() => void loadRooms(selectedDate, true, true)}>{t('Obnovit stav')}</button></div> : null}
           {!error ? <div className="k-hk-status-actions">{STATUS_ACTIONS.map((action) => <button key={action.value} className={`k-hk-room-status--${action.value}`} type="button" title={t(action.detail)} aria-label={`${t(action.label)} ${t(action.detail)}`} onClick={() => void updateStatus(action.value)} disabled={!canWrite || busy}><strong>{t(action.label)}</strong></button>)}</div> : null}
           <p className="k-hk-modal__current">{t('Aktuální stav úklidu:')}{' '}<strong>{selectedRoom.housekeeping_status ? t(selectedRoom.housekeeping_status) : t('Neurčen')}</strong></p>
           <div className="k-hk-detail-summary"><strong className={selectedRoom.occupied ? 'k-hk-detail-summary__occupied' : ''}>{selectedRoom.occupied ? `${selectedRoom.current_persons ?? selectedRoom.persons} ${t('Uvnitř teď')}` : t('Prázdný teď')}</strong><span>{t(OPERATIONAL_LABELS[selectedRoom.operational_state])}</span></div>
