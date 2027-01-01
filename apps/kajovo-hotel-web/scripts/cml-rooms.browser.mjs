@@ -32,7 +32,7 @@ const failures=[];
 for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
  assert(['chromium','webkit'].includes(engine));const browser=await({chromium,webkit}[engine]).launch();
  try{for(const width of[1400,834,390,320]){
-  const context=await browser.newContext({viewport:{width,height:1000},locale:'cs-CZ'}),page=await context.newPage(),queries=[],errors=[],activeProfile=structuredClone(profile),serverRooms=structuredClone(rows);let direct=false,writeCount=0,receipt=null,holdOverview=false;const writeGate=deferred(),readGate=deferred(),readStarted=deferred();
+  const context=await browser.newContext({viewport:{width,height:1000},locale:'cs-CZ'}),page=await context.newPage(),queries=[],errors=[],activeProfile=structuredClone(profile),serverRooms=structuredClone(rows);let direct=false,writeCount=0,receipt=null,holdOverview=false,holdAuto=false,freshCount=0;const autoGate=deferred(),autoStart=deferred();const writeGate=deferred(),readGate=deferred(),readStarted=deferred();
   page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(error.message));await page.clock.setFixedTime(new Date('2026-10-30T12:00:00Z'));
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());assert.equal(url.origin,origin);if(request.method()!=='GET'){assert.equal(request.method(),'PATCH');assert.equal(url.pathname,prefix+'api/v1/housekeeping/rooms/room-201');assert(activeProfile.permissions.includes('housekeeping:write'));const body=request.postDataJSON();assert.equal(body.expected_status,serverRooms[3].housekeeping_status_key);assert.equal(body.status,'clean');writeCount++;assert.equal(writeCount,1,'Lost acknowledgement must never repeat a write');const id=request.headers()['idempotency-key'];assert(id);serverRooms[3].housekeeping_status_key='clean';receipt={id,body:structuredClone(serverRooms[3])};await writeGate.promise;if(direct)return route.fulfill({json:receipt.body});await route.fulfill({status:503,json:{error:{message:'Isolated lost acknowledgement'}}});return;}
@@ -44,6 +44,8 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    const path=url.pathname.slice(prefix.length);
    if(path==='identity'){await route.fulfill({json:activeProfile});return;}
    if(path==='api/v1/housekeeping/rooms'){
+    if(url.searchParams.get('fresh')==='1')freshCount++;
+    else if(holdAuto){holdAuto=false;autoStart.resolve();await autoGate.promise;}
     if(holdOverview){holdOverview=false;readStarted.resolve();await readGate.promise;}
     assert.equal(url.searchParams.get('include_options'),'true');assert.equal(url.searchParams.get('include_blocks'),'true');queries.push(url.searchParams.get('date'));
     await route.fulfill({json:{rooms:serverRooms}});return;
@@ -108,7 +110,11 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    for(const [name,expected]of[['Předchozí den','2026-10-24'],['Následující den','2026-10-25'],['Dnes','2026-10-30']]){await page.getByRole('button',{name,exact:true}).click();await expect.poll(()=>queries.at(-1)).toBe(expected);await page.locator('#content[aria-busy=false]').waitFor();}
    await page.getByLabel('Hledat pokoj',{exact:true}).fill('201');await expect(page.locator('.room-tile')).toHaveCount(1);await expect(page.locator('.room-tile')).toContainText('201');
    await page.getByLabel('Patro',{exact:true}).selectOption('1');await expect(page.locator('.room-tile')).toHaveCount(0);await page.getByLabel('Patro',{exact:true}).selectOption('2');await expect(page.locator('.room-tile')).toHaveCount(1);
-   await page.getByRole('button',{name:'Obnovit',exact:true}).click();await page.locator('#content[aria-busy=false]').waitFor();await expect(page.getByLabel('Hledat pokoj',{exact:true})).toHaveValue('201');await expect(page.getByLabel('Patro',{exact:true})).toHaveValue('2');await expect(page.locator('.room-tile')).toHaveCount(1);
+   const previous=freshCount;
+   holdAuto=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect.poll(()=>holdAuto).toBe(false);await autoStart.promise;
+   await page.getByRole('button',{name:'Obnovit',exact:true}).click();await page.getByRole('button',{name:'Obnovit',exact:true}).click();
+   assert.equal(freshCount,previous);autoGate.resolve();await expect.poll(()=>freshCount).toBe(previous+1);
+   await page.locator('#content[aria-busy=false]').waitFor();await expect(page.getByLabel('Hledat pokoj',{exact:true})).toHaveValue('201');await expect(page.getByLabel('Patro',{exact:true})).toHaveValue('2');await expect(page.locator('.room-tile')).toHaveCount(1);
    await page.locator('.room-tile').click();await expect(page.getByRole('dialog')).toBeVisible();
    const sheet=await page.locator('#dialog').boundingBox();
    if(width>=640){
@@ -137,7 +143,7 @@ for(const engine of(process.env.CML_BROWSER_ENGINES??'chromium').split(',')){
    assert.equal(writeCount,1);assert.equal(queries.length,readsBefore,'Verified PATCH must not reload the hotel');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow');assert.deepEqual(errors,[]);
    console.log(`PASS ${engine} ${width} room layout, labelled controls, invalid date, day navigation, retained filters and read-only detail`);
-  }catch(error){failures.push(`${engine} ${width}: ${error.message}`);console.error(`FAIL ${engine} ${width}: ${error.message}`);}finally{writeGate.resolve();readGate.resolve();await context.close();}
+  }catch(error){failures.push(`${engine} ${width}: ${error.message}`);console.error(`FAIL ${engine} ${width}: ${error.message}`);}finally{autoGate.resolve();writeGate.resolve();readGate.resolve();await context.close();}
  }}finally{await browser.close();}
 }
 assert.deepEqual(failures,[]);

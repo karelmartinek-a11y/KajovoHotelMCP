@@ -301,11 +301,15 @@ class BetterHotelHousekeepingClient:
         if current_status_id == status_id:
             return room_matches[0]
         entered_at = datetime.now(timezone.utc)
-        payload = self._request_json(
-            f"/room-current-status/{room_id}",
-            method="PATCH",
-            body={"room_status_id": status_id, "return_detail": True, **({"note": note} if note else {})},
-        )
+        try:
+            payload = self._request_json(
+                f"/room-current-status/{room_id}",
+                method="PATCH",
+                body={"room_status_id": status_id, "return_detail": True, **({"note": note} if note else {})},
+            )
+        finally:
+            # Even a lost acknowledgement may have changed the remote status.
+            hotel_read_window.live_boards.invalidate()
         meta = _require_dict(payload.get("meta") or {}, label="meta")
         if meta.get("action") not in {None, "updated"}:
             raise BetterHotelHousekeepingError("Better Hotel nepotvrdil aktualizaci pokoje.")
@@ -413,19 +417,19 @@ class BetterHotelHousekeepingClient:
             return self._inputs(service_date, today, include_options, include_blocks)
 
         if hotel_library.production() and verified_room is None:
+            def load(window):
+                room_read = _submit(self.list_current_rooms)
+                if service_date == today and include_options and include_blocks:
+                    batch = hotel_read_window.day_inputs.read(window, today, inputs, fresh=fresh)
+                else:
+                    batch = (stamp, *inputs())
+                return (*batch, _wait(room_read))
+
+            key = (id(self.settings), service_date, today, include_options, include_blocks, fresh)
             try:
-                with hotel_read_window.overview_session() as window:
-                    room_read = _submit(self.list_current_rooms)
-                    if service_date == today and include_options and include_blocks:
-                        stamp, selected, current, blocks = hotel_read_window.day_inputs.read(
-                            window, today, inputs, fresh=fresh,
-                        )
-                    else:
-                        selected, current, blocks = inputs()
-                    current_rooms = room_read.result(timeout=window.remaining())
-                    window.remaining()
-                    if current_hotel_date() != today:
-                        raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
+                stamp, selected, current, blocks, current_rooms = hotel_read_window.live_boards.read(key, load)
+                if current_hotel_date() != today:
+                    raise BetterHotelHousekeepingError("Změnil se provozní den. Obnovte přehled.")
             except (better_hotel_mcp.BridgeError, TimeoutError) as error:
                 raise BetterHotelHousekeepingError("Přehled pokojů nelze ověřit. Obnovte přehled.") from error
         else:
@@ -511,3 +515,36 @@ class BetterHotelHousekeepingClient:
             "loaded_at": stamp,
             "rooms": output_rooms,
         }
+
+
+_prepare_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hotel-prepare")
+_prepare_lock = Lock()
+_prepared_at = None
+
+
+def prepare_today():
+    """Only on opening the authorized summary. Queue at most one speculative day read."""
+    global _prepared_at
+    if not hotel_library.production():
+        return
+    today = current_hotel_date()
+    cache = hotel_read_window.day_inputs
+    now = monotonic()
+    with _prepare_lock, cache.lock:
+        if (_prepared_at is not None and now - _prepared_at < hotel_read_window.MAX_AGE
+                or cache.pending or cache.last and now - cache.last[1] < hotel_read_window.MAX_AGE):
+            return
+        _prepared_at = now
+
+    def prepare():
+        from app.config import get_settings
+        try:
+            client = BetterHotelHousekeepingClient(get_settings())
+            with hotel_read_window.overview_session(component="housekeeping_prepare") as window:
+                cache.read(window, today, lambda: client._inputs(today, today, True, True), fresh=False)
+        except Exception as error:
+            hotel_read_window.log.warning("hotel.overview.prepare", extra={"context": {
+                "code": better_hotel_mcp.failure_kind(error),
+            }})
+
+    _prepare_pool.submit(prepare)

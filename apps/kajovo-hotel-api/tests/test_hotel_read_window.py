@@ -177,3 +177,62 @@ def test_lighting_partial_preserves_counts_but_never_exposes_devices():
     data = {"active": False, "status": "partial", "revision": 9, "unresolved": 1, "affected": 30}
     actual = read_result(CallToolResult(content=[], structuredContent={**data, "devices": ["private"]}))
     assert actual == data == LightingState.model_validate(actual).model_dump()
+
+
+def test_thirty_two_overlapping_requests_share_only_current_load(peer):
+    from threading import Barrier
+
+    scene, stats = peer
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    barrier = Barrier(32, timeout=5)
+
+    def read(_):
+        barrier.wait()
+        return client.build_overview(rooms.current_hotel_date(), include_options=True, include_blocks=True)
+
+    with ThreadPoolExecutor(32) as pool:
+        boards = list(pool.map(read, range(32)))
+    assert (stats["rooms"], stats["stays"], stats["blocks"]) == (2, 9, 1)
+    assert len({id(board["rooms"][0]) for board in boards}) == 32
+    assert {board["rooms"][0]["housekeeping_status_key"] for board in boards} == {"dirty"}
+    scene["status"] = "clean"
+    assert client.build_overview(rooms.current_hotel_date(), include_options=True,
+                                 include_blocks=True)["rooms"][0]["housekeeping_status_key"] == "clean"
+    assert stats["rooms"] == 4 and stats["stays"] == 9 and not window.live_boards.pending
+
+
+def test_invalidation_separates_new_read_and_rejects_old_result(peer):
+    entered, finish = Event(), Event()
+    boards = window.LiveBoards()
+
+    def before(_):
+        entered.set()
+        assert finish.wait(5)
+        return "dirty"
+
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(boards.read, 1, before)
+        try:
+            assert entered.wait(3)
+            boards.invalidate()
+            assert boards.read(1, lambda _: "clean") == "clean"
+        finally:
+            finish.set()
+        with pytest.raises(bridge.BridgeError):
+            first.result(timeout=3)
+    assert not boards.pending
+
+
+def test_prepare_today_bounded_without_status_reuse(peer, monkeypatch):
+    _, stats = peer
+    monkeypatch.setattr(rooms, "_prepared_at", None)
+    with ThreadPoolExecutor(1) as pool:
+        monkeypatch.setattr(rooms, "_prepare_pool", pool)
+        for _ in range(32):
+            rooms.prepare_today()
+    assert stats["rooms"] == 0 and stats["stays"] == 9 and stats["blocks"] == 1
+    rooms.prepare_today()
+    client = rooms.BetterHotelHousekeepingClient(Settings(_env_file=None))
+    board = client.build_overview(rooms.current_hotel_date(), include_options=True, include_blocks=True)
+    assert board["rooms"][0]["housekeeping_status_key"] == "dirty"
+    assert stats["rooms"] == 2 and stats["stays"] == 9

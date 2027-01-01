@@ -54,15 +54,15 @@ active: ContextVar[Window | None] = ContextVar("hotel_read_window", default=None
 
 
 @contextmanager
-def overview_session(*, component="housekeeping", budget=BUDGET):
+def overview_session(*, component="housekeeping", budget=BUDGET, token=None, started=None):
     """Never share a bearer, task group or transport across two overview requests."""
-    start = monotonic()
+    start = monotonic() if started is None else started
     stack = ExitStack()
     window = None
     outcome = "error"
     try:
         try:
-            token = bridge._token()
+            token = token or bridge._token()
             version = bridge.token_version(token)
             portal = stack.enter_context(start_blocking_portal(name="hotel-overview"))
 
@@ -140,3 +140,61 @@ class DayInputs:
 
 
 day_inputs = DayInputs()
+
+
+class LiveBoards:
+    """One in-flight fetch per query and Library version. Never retain completed states."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.pending = {}
+        self.generation = 0
+
+    def invalidate(self):
+        with self.lock:
+            self.generation += 1
+
+    def read(self, key, load):
+        started = monotonic()
+        try:
+            token = bridge._token()
+            version = bridge.token_version(token)
+        except Exception as error:
+            log.warning("hotel.overview.authorize", extra={"context": {"code": bridge.failure_kind(error)}})
+            raise bridge.BridgeError("Spojení s KájovoBetterHotelMCP selhalo.") from None
+        with self.lock:
+            generation = self.generation
+            group = (generation, key, version)
+            flight = self.pending.get(group)
+            if flight is None:
+                self.pending[group] = owner = Future()
+        if flight is not None:
+            data = flight.result(timeout=BUDGET - (monotonic() - started))
+            log.info("hotel.overview.join", extra={"context": {
+                "elapsed_ms": round((monotonic() - started) * 1000),
+            }})
+        else:
+            try:
+                with overview_session(token=token, started=started) as window:
+                    data = load(window)
+                    window.remaining()
+                bridge.token_version(token)
+            except BaseException as error:
+                with self.lock:
+                    del self.pending[group]
+                owner.set_exception(error)
+                raise
+            with self.lock:
+                del self.pending[group]
+            owner.set_result(data)
+        # Recheck after the copy. A PATCH could have overtaken either caller.
+        result = deepcopy(data)
+        with self.lock:
+            if generation != self.generation:
+                raise bridge.BridgeError("Stav pokoje se mezitím změnil. Obnovte přehled.")
+        if monotonic() - started >= BUDGET:
+            raise TimeoutError
+        return result
+
+
+live_boards = LiveBoards()

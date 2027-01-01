@@ -73,3 +73,5 @@ Aktivní CML obsluhují soubory v `apps/kajovo-hotel-api/app/web_ui`. [Mapa funk
 ### Ověření pokojů a výdeje
 
 V Hotelu otevři Přehled a Nástroje MCP. Zobrazí se nabídka podepsané relace i volitelné měření pokojů a snídaní. [Kontrakt](docs/CML_HOTEL_MCP.md) popisuje živé stavy, ruční obnovu pobytů, konzistenci stránek výdeje a oddělení soukromého vstupu SMTP. [Mapa funkcí](docs/HOTEL_PARITA.md) uvádí přístup k protokolu CML a požadovaná oprávnění.
+
+Otevření Přehledu pro roli s přístupem k pokojům připraví podklady na dnešek. Při otevření pokojů se načte živý stav. Obnovit vyžádá i aktuální pobyty a blokace, včetně případu, kdy už běží automatická obnova.

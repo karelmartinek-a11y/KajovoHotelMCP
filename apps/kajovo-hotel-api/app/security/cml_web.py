@@ -186,6 +186,9 @@ class CmlWebBoundary:
                 public = identity['public']
                 permissions = frozenset(public.get('available_permissions', public['permissions']))
                 cards = await asyncio.to_thread(collect, self.session_factory, permissions)
+                if 'housekeeping:read' in public['permissions']:
+                    from app.services.housekeeping import prepare_today
+                    prepare_today()
                 await JSONResponse(cards.model_dump(mode='json'), headers={'Cache-Control': 'no-store'})(scope, receive, send)
                 return
             if suffix == 'identity':

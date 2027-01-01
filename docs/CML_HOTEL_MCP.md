@@ -76,3 +76,7 @@ V Přehledu otevři Nástroje MCP. Přihlášený webový klient provede inicial
 Při opakování původního pokusu neměň ID ani žádný vstup. Záměrně se neukládá hodnota ani otisk hesla. Pro další výměnu vygeneruj nové ID. Při nejistém výsledku ověř účtenku. Služba kontroluje verzi a obsah v Secrets Library i opětovné čtení polí. Odeslání testu je samostatný krok.
 
 Izolovaný rámec CML předává webovému vstupu jen hlavičky Accept a Content-Type doplněné o průkaz sekce a ochranu CSRF z prostředí CML. Klient vyjedná verzi v initialize. Ověř v prohlížeči i předběžnou žádost OPTIONS s izolovaným původem.
+
+Při otevření Přehledu připraví server pro aktivní roli s housekeeping:read na pozadí pouze dnešní pobyty a blokace. Mezi pokusy uplyne nejméně 45 sekund. Při chybě se znovu načte zdroj při přímém přístupu. Stav pokoje se čte až na vyžádání. Souběžné dotazy se stejnou konfigurací, verzí přístupu, dnem, volbami a požadavkem na obnovu využijí tutéž dosud probíhající dávku. Po dokončení společná data stavů zaniknou. Po každém pokusu o zápis se rozpracované čtení zneplatní i při ztrátě potvrzení. Lokální doplnění a kontrola práv zůstává u každého žadatele. Do diagnostiky se zapisuje délka sestavení hotel.overview.read a čekání dalších čtenářů hotel.overview.join.
+
+Klient sloučí události při návratu do okna v intervalu 160 ms. Ruční obnova při probíhajícím automatickém čtení se provede jednou po jeho dokončení, pokud je stále otevřen tentýž přehled bez detailu.
