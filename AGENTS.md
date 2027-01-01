@@ -464,3 +464,5 @@ Při změně načítání ověř souběh 32 přehledů, oddělení po zápisu, o
 Při změně přehledu ověř samostatný výpis stavů bez osobních údajů i úplný přehled. Neznámá obsazenost nesmí vypadat jako volný pokoj. V obou prohlížečích ověř zachování pozice při doplnění pobytů i po zápisu. V testech ASGI zachovej životní cyklus aplikace a izolaci stavu požadavků.
 
 U předání ChatGPT ověř všech třináct funkcí ve dvou relacích oficiálního klienta SDK. Ponech izolované adaptéry zpráv a světel. Podepsaný vlastník výslovně schvaluje konkrétní parametry i předání odpovědi. Otestuj záměnu připojení, MailAI, užší souhlas, dvojí kontrolu, odvolání přístupu a souběh. Při změnách pokojů ověř současný i starší privátní katalog BetterHotelu, devět skupin a neúplná data.
+
+Ověř, že čekající žádost vrací strukturované performed=false a nový chat ji nezamění za chybu argumentů nebo úspěšný zápis. Při měření z klienta zahrň všechny stránky a zvlášť nové čtení pokojů.

@@ -1765,8 +1765,10 @@ def test_chat_owner_bridge_over_both_transports(hotel_mcp_app, monkeypatch):
 
             async def submit(name, args):
                 reply = await chat.call_tool(name, args)
-                assert reply.isError
-                return str(uuid.UUID(reply.content[0].text.split("hotel_cml_approval_required ")[1].split()[0]))
+                assert not reply.isError and reply.structuredContent["performed"] is False
+                assert reply.structuredContent["status"] == "hotel_cml_approval_required"
+                assert json.loads(reply.content[0].text) == reply.structuredContent
+                return str(uuid.UUID(reply.structuredContent["ref"]))
 
             async def check(ref, action="inspect", confirmation=None, ok=True, **kwargs):
                 reply = await signed_sdk.call_tool(approvals.REVIEW, {
@@ -1876,9 +1878,10 @@ def test_approval_capacity_timeout_and_single_claim(monkeypatch):
     monkeypatch.setattr(approvals, "CAPACITY", 1)
 
     async def run():
-        for digest, code in (("one", "approval_required"), ("two", "busy")):
-            with pytest.raises(ToolError, match=code):
-                queue.submit(digest, "hotel_process_log_get", {}, {"type": "object"})
+        submitted = queue.submit("one", "hotel_process_log_get", {}, {"type": "object"})
+        assert submitted.structuredContent["performed"] is False
+        with pytest.raises(ToolError, match="busy"):
+            queue.submit("two", "hotel_process_log_get", {}, {"type": "object"})
         item = next(iter(queue.items.values()))
         queue.review(item, "inspect", None)
         code = item.confirmation

@@ -327,6 +327,7 @@ class HotelTools(FastMCP):
                 tool = tool.model_copy(update={
                     "description": "Vyžaduje osobní potvrzení vlastníka v KájovoCML. "
                     "Po potvrzení zopakuj stejné parametry pro převzetí výsledku. " + (tool.description or ""),
+                    "outputSchema": approvals.with_pending(tool.outputSchema or {}),
                     "meta": {**(tool.meta or {}), "hcasc.cz/approval": "signed-cml-owner"},
                 })
             inputs = tool.inputSchema

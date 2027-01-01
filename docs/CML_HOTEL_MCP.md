@@ -98,3 +98,5 @@ Při plném souhlasu vlastníka a registraci výhradně pro návrat do ChatGPT n
 5. Fronta má nejvýše 32 žádostí v paměti jedné instance. Pět minut od zadání nebo restart ukončí možnost převzetí. Nová žádost nikdy automaticky nespouští zápis. Při ztrátě výsledku nejprve ověř účtenku a skutečný stav. Nepoužívej nové ID k opakování nejasného zápisu.
 
 Vlastnický klient nezískává osobní jazyk jiného člena ani strojové funkce Recepce. Správa účtů a jejich oprávnění zůstává u centrálního CML.
+
+Čekání na vlastníka vrací platný výsledek SDK s poli `status=hotel_cml_approval_required`, `ref`, `performed=false` a pokyny. Klient musí před použitím provozního výsledku rozlišit obě možnosti v `outputSchema`. Měřicí tlačítka v podepsaném přehledu procházejí všechny stránky. Volba Čerstvá data pokojů vyžádá nové podklady jednou na začátku čtení. Snídaně používají napříč stránkami stejnou revizi. Při chybě nebo opakování pokračovacího klíče se čas úspěchu nezobrazí.

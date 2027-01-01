@@ -1,5 +1,6 @@
 // Authored UI text only. User data, routes and backend values are never translated.
 export const translations={
+  "Čerstvá data pokojů": ["Fresh room data", "Свіжі дані номерів", "പുതിയ മുറി വിവരങ്ങൾ"],
   "Nové heslo SMTP": ["New SMTP password", "Новий пароль SMTP", "പുതിയ SMTP പാസ്‌വേഡ്"],
   "Kód žádosti ChatGPT": ["ChatGPT request code", "Код запиту ChatGPT", "ChatGPT അഭ്യർഥനാ കോഡ്"],
   "Zkontrolovat žádost": ["Review request", "Перевірити запит", "അഭ്യർഥന പരിശോധിക്കുക"],

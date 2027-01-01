@@ -15,6 +15,9 @@ from uuid import UUID, uuid4
 
 from jsonschema import Draft202012Validator
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import CallToolResult, TextContent
+from pydantic import BaseModel, UUID4
+from typing import Literal
 
 GUARDED = frozenset({
     "hotel_process_log_get", "hotel_breakfast_sync_get", "hotel_breakfast_imports_list",
@@ -25,6 +28,20 @@ GUARDED = frozenset({
 REVIEW = "hotel_cml_request_review"
 TTL = 300
 CAPACITY = 32
+
+
+class Pending(BaseModel):
+    status: Literal["hotel_cml_approval_required"]
+    ref: UUID4
+    performed: Literal[False]
+    instructions: str
+
+
+def with_pending(schema: dict) -> dict:
+    # Preserve the SDK's root references while describing both legal outcomes.
+    direct = dict(schema)
+    definitions = direct.pop("$defs", {})
+    return {"type": "object", "$defs": definitions, "anyOf": [direct, Pending.model_json_schema()]}
 
 
 @dataclass(repr=False)
@@ -80,10 +97,15 @@ class Approvals:
                 item = Request(digest, name, encoded)
                 self.items[item.id] = item
                 asyncio.get_running_loop().call_later(TTL + 1, self.expire)
-            raise ToolError(
-                f"hotel_cml_approval_required {item.id} • Neprovedeno. Vlastník musí do pěti minut "
-                "osobně zkontrolovat a povolit požadavek v KájovoCML → Hotel → Přehled → Nástroje MCP → "
-                "ChatGPT. Až po potvrzení vyzvedni výsledek stejným nástrojem s totožnými argumenty."
+            pending = Pending(
+                status="hotel_cml_approval_required", ref=item.id, performed=False,
+                instructions="Neprovedeno. Vlastník musí do pěti minut od zadání osobně zkontrolovat a povolit "
+                "požadavek v KájovoCML → Hotel → Přehled → Nástroje MCP → ChatGPT. Až po potvrzení "
+                "vyzvedni výsledek stejným nástrojem s totožnými argumenty.",
+            )
+            return CallToolResult(
+                content=[TextContent(type="text", text=pending.model_dump_json())],
+                structuredContent=pending.model_dump(mode="json"),
             )
 
     def lookup(self, ref):

@@ -37,13 +37,33 @@ export async function connectHotel(signal){
  }while(cursor);
  const names=new Set(tools.map(tool=>tool.name));
  if(names.size!==tools.length)throw Error('MCP');
- const read=async name=>{
+ const read=async(name,fresh=false)=>{
   if(!['housekeeping_board_list','breakfast_service_list','housekeeping_status_list'].includes(name)||!names.has(name))throw Error('MCP');
   const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Prague'}).format(new Date());
   const start=performance.now();
   const live=name==='housekeeping_status_list';
-  const result=await rpc('tools/call',{name,arguments:live?{}:{day,limit:1}});
-  if(result.isError||!Array.isArray(result.structuredContent?.[live?'rooms':'items']))throw Error('MCP');
+  const rooms=name==='housekeeping_board_list';
+  const seen=new Set();
+  let next,revision;
+  do{
+   if(seen.has(next)||seen.size>=50)throw Error('MCP');
+   seen.add(next);
+   const args=live?{}:{day,limit:40};
+   if(rooms&&fresh&&next===undefined)args.fresh=true;
+   if(next!==undefined){
+    if(rooms)args.after_room_id=next;
+    else Object.assign(args,{after:next,revision});
+   }
+   const result=await rpc('tools/call',{name,arguments:args});
+   const data=result.structuredContent;
+   if(result.isError||!Array.isArray(data?.[live?'rooms':'items']))throw Error('MCP');
+   next=live?null:data[rooms?'next_after_room_id':'next_after'];
+   if(!rooms&&!live){
+    if(revision!==undefined&&revision!==data.revision)throw Error('MCP');
+    revision=data.revision;
+   }
+   if(next!=null&&(rooms?typeof next!=='string'||!next:!Number.isSafeInteger(next)||next<=0||!revision))throw Error('MCP');
+  }while(next!=null);
   return Math.round(performance.now()-start);
  };
  const review=async(ref,action,confirmation,password)=>{
@@ -114,12 +134,12 @@ export function catalogButton(){
   void connectHotel(controller.signal).then(({tools,read,review})=>{
    const version=tools[0]?._meta?.['hcasc.cz/applicationVersion']??'';
    const checks=el('div',{class:'actions'});
-   for(const [name,title] of [['housekeeping_board_list',t('Pokoje a úklid')],['breakfast_service_list',t('Snídaně')],['housekeeping_status_list',t('Stav pokojů')]]){
+   for(const [name,title,fresh] of [['housekeeping_board_list',t('Pokoje a úklid')],['housekeeping_board_list',t('Čerstvá data pokojů'),true],['breakfast_service_list',t('Snídaně')],['housekeeping_status_list',t('Stav pokojů')]]){
     if(!tools.some(tool=>tool.name===name))continue;
     const run=button(title,async()=>{
      run.disabled=true;
      run.textContent=title+' …';
-     try{run.textContent=title+' · '+await read(name)+' ms';}
+     try{run.textContent=title+' · '+await read(name,fresh)+' ms';}
      catch{run.textContent=title+' · '+t('Neověřeno');}
      finally{run.disabled=false;}
     });
