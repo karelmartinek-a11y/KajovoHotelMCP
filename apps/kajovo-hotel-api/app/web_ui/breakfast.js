@@ -14,7 +14,26 @@ const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Prague',hour:'2-di
 const roomSort=new Intl.Collator('cs',{numeric:true});
 const readableDate=value=>formatter.format(new Date(value+'T12:00:00Z'));
 const country=value=>{if(!value)return t('Neuvedeno');try{return regions.of(value.toUpperCase());}catch{return value;}};
-function move(ctx,mode,row){ctx.state.breakfastId=row?.id??null;return ctx.go(mode==='list'?'breakfast':'breakfast-'+mode);}
+async function move(ctx,mode,row){
+ const state=ctx.state;
+ if(state.view==='breakfast'){
+  const table=document.querySelector('.breakfast-orders .table-scroll');
+  state.breakfastReturn={day:state.breakfastDate,role:getRole(),x:window.scrollX,y:window.scrollY,
+   top:table?.scrollTop??0,left:table?.scrollLeft??0};
+ }
+ state.breakfastId=row?.id??null;
+ const position=state.breakfastReturn;
+ const navigation=ctx.go(mode==='list'?'breakfast':'breakfast-'+mode);
+ const generation=state.generation;
+ await navigation;
+ if(mode!=='list'||generation!==state.generation||state.view!=='breakfast'||!position)return;
+ delete state.breakfastReturn;
+ if(position.day!==state.breakfastDate||position.role!==getRole())return;
+ const table=document.querySelector('.breakfast-orders .table-scroll');
+ if(!table)return;
+ table.scrollTo({top:position.top,left:position.left,behavior:'instant'});
+ window.scrollTo({top:position.y,left:position.x,behavior:'instant'});
+}
 function breakfastLighting(ctx){
  if(!ctx.state.identity.breakfast_lighting||!ctx.state.identity.permissions.includes('breakfast:write'))return null;
  const path='api/v1/breakfast/lighting',generation=ctx.state.generation;
@@ -248,7 +267,7 @@ export async function breakfastList(ctx){
   const nights=stays.filter(r=>r.arrival&&r.departure).map(r=>{const start=Date.parse(r.arrival+'T00:00:00Z')/86400000,end=Date.parse(r.departure+'T00:00:00Z')/86400000,now=Date.parse(day+'T00:00:00Z')/86400000;return Math.max(0,Math.min(end-start,now-start))+'/'+(end-start)+t(' nocí');});
   const active=el('span',{class:'breakfast-tile-diets'},diets.filter(([key])=>order[key]).map(([key,title])=>el('span',{title,'aria-label':title},el('img',{src:'/assets/icons/hotel-'+({diet_no_gluten:'no-gluten',diet_no_milk:'no-milk',diet_no_pork:'no-pork'}[key])+'.svg',alt:'',class:'breakfast-diet-art'}))));
   const tile=el('article',{class:'breakfast-serving-tile'+(order.status==='served'?' served':''),'data-room-number':order.room_number},
-   el('div',{class:'breakfast-tile-header'},el('strong',{class:'breakfast-tile-room'},order.room_number),companies.length?el('span',{class:'breakfast-tile-company'},t('Firma: ')+companies.join(', ')):el('span'),active),
+   el('div',{class:'breakfast-tile-header'},button(el('strong',{},order.room_number),()=>move(ctx,'detail',order),'breakfast-tile-room'),companies.length?el('span',{class:'breakfast-tile-company'},t('Firma: ')+companies.join(', ')):el('span'),active),
    el('div',{class:'breakfast-tile-body'},el('strong',{class:'breakfast-tile-guest'},order.guest_names||order.guest_name||t('Pokoj ')+order.room_number),el('span',{},order.country_code?country(order.country_code):'—'),nights.length?el('span',{class:'breakfast-tile-nights'},nights.join(' · ')):null,
     el('span',{class:'breakfast-tile-count'},t('Snídaní: ')+order.guest_count+t(' · Dospělí: ')+counts[0]+t(' · 0–2 roky: ')+counts[1]+t(' · 3–17 let: ')+counts[2]+(counts[3]?t(' · Věk neuveden: ')+counts[3]:'')),order.note?el('span',{class:'breakfast-tile-note',title:order.note},order.note):null,el('div',{class:'breakfast-tile-action'},actions)));
   if(manager(ctx))tile.append(el('details',{},el('summary',{},t('Diety pobytu')),dietControls(ctx,order,apply,run)));

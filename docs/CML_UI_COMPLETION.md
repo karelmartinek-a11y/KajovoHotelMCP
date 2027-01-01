@@ -208,3 +208,5 @@ CI bez této cesty ověřuje nativní obsah; ikony dokládá samostatný místn�
 ## Kontrola polohy při provozních změnách
 
 `pnpm --dir apps/kajovo-hotel-web test:cml-rooms` zahrnuje `operation-position.browser.mjs` i ověření výdeje a vrácení. Se sdílenou knihovnou CML měří souřadnice okna, seznamu a konkrétní položky uprostřed syntetických dat. Součástí je všech osm stavů, potvrzení požadavku a tři diety. Ověření následným čtením zůstává oddělené od zápisu. Opožděný přehled nesmí přepsat mezitím provedenou změnu. Karty přehledu čte podepsaný GET `api/overview`. Zjištění dostupnosti osvětlení při startu s `lighting=defer` proběhne až při otevření snídaní.
+
+Číslo pokoje v mobilní kartě snídaně otevře stejný detail jako tabulka. Návrat ze změny objednávky obnoví posun okna i tabulky pro stejnou roli a den. Při ztrátě potvrzení musí zůstat dostupná účtenka i obnova ostatních objednávek.

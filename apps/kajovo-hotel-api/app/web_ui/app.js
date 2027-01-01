@@ -33,7 +33,7 @@ function heading(id,title,desc,section){
   roles.querySelector('select').addEventListener('change',async e=>{
    const control=e.currentTarget,role=control.value,generation=state.generation,attempt=++selection;
    try{
-    const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation||attempt!==selection)return;
+    const identity=await api('identity',{roleOverride:role,deferLighting:true});if(generation!==state.generation||attempt!==selection)return;
     state.identity=identity;setRole(identity.active_role);
     if(!new URLSearchParams(location.search).has('view'))state.view=defaultView();
     await render();
@@ -134,7 +134,7 @@ async function selectViewRole(name,generation,warehouse){
  if(!permission||state.identity.permissions.includes(permission))return;
  const role=state.identity.roles.find(role=>state.identity.role_permissions?.[role]?.includes(permission));
  if(!role)throw Error(t('Do tohoto pohledu nemáte oprávnění.'));
- const identity=await api('identity?lighting=defer',{roleOverride:role});if(generation!==state.generation)return;
+ const identity=await api('identity',{roleOverride:role,deferLighting:true});if(generation!==state.generation)return;
  state.identity=identity;setRole(identity.active_role);
 }
 const context={state,heading,isView:name=>state.view===name,go:async name=>{state.view=name;await render();}};
@@ -187,7 +187,7 @@ async function render(){
 // The manifest and identity have no dependency on one another. Only the
 // breakfast screen depends on the date stored by the surrounding CML window.
 let availableViews;
-const startup=Promise.all([api('ui-manifest.json'),api('identity?lighting=defer')]);
+const startup=Promise.all([api('ui-manifest.json'),api('identity',{deferLighting:true})]);
 addEventListener('message',event=>{
  const data=event.data;if(event.source!==parent||event.origin!==location.origin||data?.type!=='CML_SECTION_NAVIGATE'||data.prefix!=='/sections/hotel/')return;
  const declared=availableViews?.views.find(view=>view.id===data.id&&view.path===data.path);if(!declared)return;

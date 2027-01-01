@@ -3,8 +3,9 @@ export const prefix='/sections/hotel/';
 let role=null;
 export const setRole=v=>role=v;
 export const getRole=()=>role;
-export async function api(path,{method='GET',body,blob=false,id,roleOverride}={}){
+export async function api(path,{method='GET',body,blob=false,id,roleOverride,deferLighting=false}={}){
  const target=new URL(prefix+path,location.origin);const selected=roleOverride??role;if(selected)target.searchParams.set('_role',selected);
+ if(deferLighting)target.searchParams.set('lighting','defer');
  const mutation=!['GET','HEAD'].includes(method),requestId=mutation?(id??crypto.randomUUID()):null,multipart=body instanceof FormData;
  let r;try{r=await fetch(target,{method,headers:{...(body===undefined||multipart?{}:{'Content-Type':'application/json'}),...(requestId?{'Idempotency-Key':requestId}:{})},body:body===undefined?undefined:multipart?body:JSON.stringify(body),signal:AbortSignal.timeout(120000)});}
  catch{const error=Error(mutation?t('Výsledek zápisu není ověřený. Načtěte původní výsledek.'):t('Data nejsou dostupná.'));error.uncertain=mutation;error.requestId=requestId;throw error;}

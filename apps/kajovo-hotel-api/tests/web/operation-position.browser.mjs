@@ -69,6 +69,8 @@ for(const engine of engines){
       return route.fulfill({json:{state:'completed',status:200,body:orders[63]}});
      }
      if(path==='api/v1/breakfast/64'){
+      orders[63].service_date=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Prague'});
+      orders[63].guest_name='Synthetic';
       if(method==='PUT'){
        const body=request.postDataJSON();
        assert.equal(body.expected_updated_at,orders[63].updated_at);
@@ -116,6 +118,26 @@ for(const engine of engines){
     await capture(label,row,()=>button.click(),()=>row.getByRole('button',{name:next,exact:true}).waitFor());
     assert.deepEqual(events.at(-1).requests,['PUT api/v1/breakfast/64','GET api/v1/breakfast/64']);
    }
+   const link=row.locator(width<=640?'.breakfast-tile-room':'.breakfast-room-link');
+   await link.evaluate(n=>n.scrollIntoView({block:'center',inline:'center',behavior:'instant'}));
+   // Measure at the actual click. WebKit and Chromium may finish centering
+   // the link between Playwright's actionability check and dispatch.
+   await row.evaluate(n=>n.addEventListener('click',()=>{
+    const scroller=n.closest('.table-scroll');
+    window.positionAtOpen=[scrollY,scroller?.scrollTop??0,scroller?.scrollLeft??0,n.getBoundingClientRect().top];
+   },{once:true,capture:true}));
+   await link.click();
+   await page.getByRole('button',{name:'Upravit',exact:true}).click();
+   await page.locator('select[name=status]').selectOption('preparing');
+   await page.getByRole('button',{name:'Uložit',exact:true}).click();
+   await page.getByRole('button',{name:'Upravit',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Zpět na seznam',exact:true}).click();
+   await row.waitFor();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const originPosition=await page.evaluate(()=>window.positionAtOpen);
+   assert(originPosition[0]+originPosition[1]>300);
+   const finalPosition=await position(row);
+   assert(finalPosition.every((v,i)=>Math.abs(v-originPosition[i])<=1),JSON.stringify({originPosition,finalPosition}));
+   assert.equal(orders[63].status,'preparing');
    dropReply=true;
    const start=calls.length;
    await row.getByRole('button',{name:'Vydat',exact:true}).click();
@@ -129,7 +151,7 @@ for(const engine of engines){
    assert.equal(calls.slice(start).filter(s=>s.startsWith('PUT')).length,1);
    assert(calls.slice(start).includes('GET api/request-status'));
    assert.deepEqual(errors,[]);
-   console.log(JSON.stringify({browser:engine.name(),width,events}));
+   console.log(JSON.stringify({browser:engine.name(),width,events,originPosition,finalPosition}));
    await page.close();
   }
  }finally{await browser.close();}
