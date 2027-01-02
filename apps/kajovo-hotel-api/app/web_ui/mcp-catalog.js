@@ -145,7 +145,10 @@ function requestPanel(review,tools){
 }
 
 export function catalogButton(){
- return button(t('Nástroje MCP'),()=>{
+ return button(t('Nástroje MCP'),event=>{
+  // WebKit does not focus a button activated by mouse. Give showModal
+  // a return target before it records the previously focused element.
+  event.currentTarget.focus({preventScroll:true});
   const controller=new AbortController();
   const output=el('div',{'aria-live':'polite'},t('Načítání'));
   modal(t('Nástroje MCP'),()=>output,{onClose:()=>controller.abort()});

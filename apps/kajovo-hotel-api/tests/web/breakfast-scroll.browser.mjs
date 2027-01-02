@@ -34,6 +34,15 @@ for(const engine of [chromium,webkit]){
     if(!asset.includes('/')&&/\.(js|css)$/.test(asset))return route.fulfill({contentType:asset.endsWith('.js')?'text/javascript':'text/css',body:await readFile(new URL(asset,root))});
     return route.fulfill({status:204});
    });
+   // Model a slow first paint without relying on wall-clock sleeps or CPU load.
+   if(width===820)await page.addInitScript(()=>{
+    const real=performance.now.bind(performance);
+    let elapsed=0;
+    Object.defineProperty(performance,'now',{value:()=>{
+     if(!elapsed&&document.querySelectorAll('tbody tr').length>=35)elapsed=1800;
+     return real()+elapsed;
+    }});
+   });
    await page.goto('https://hotel.example.test'+prefix+'test.html');
    const row=page.locator(width<=640?'.breakfast-serving-tile':'tbody tr').nth(35);
    await row.evaluate(n=>n.scrollIntoView({block:'center'}));

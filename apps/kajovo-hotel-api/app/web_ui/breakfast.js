@@ -142,7 +142,7 @@ export async function breakfastList(ctx){
  const identity=ctx.state.identity;
  const lighting=identity.breakfast_lighting_deferred?api('identity').catch(()=>null):null;
  let data=await api('api/v1/breakfast/daily-overview?service_date='+day);if(generation!==ctx.state.generation)return;
- let refreshing=false,revision=0,lastPaint=performance.now(),paintRevision=0;
+ let refreshing=false,revision=0,lastPaint=0,paintRevision=0;
  const pending=new Set(),recovering=new Set(),entries=new Map();
  const busy=()=>generation!==ctx.state.generation||document.hidden||document.querySelector('dialog[open]')||pending.size>recovering.size;
  const refresh=async event=>{
@@ -157,7 +157,6 @@ export async function breakfastList(ctx){
    main.querySelector('[data-breakfast-refresh-error]')?.remove();
    data=latest;
    renderOrders();
-   lastPaint=performance.now();paintRevision=revision;
   }catch(error){
    if(generation===ctx.state.generation&&!main.querySelector('[data-breakfast-refresh-error]')){
     const warning=notice(t('Přehled se nepodařilo obnovit. Zobrazené údaje mohou být zastaralé.'),'warning');
@@ -205,6 +204,9 @@ export async function breakfastList(ctx){
    }else tile.remove();
   });
   updateTotals();
+  // Initial rendering can outlast the focus debounce on large days.
+  lastPaint=performance.now();
+  paintRevision=revision;
  }
 
  function replaceOrder(order,canServe){
